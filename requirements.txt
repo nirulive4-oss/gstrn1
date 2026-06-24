@@ -1,0 +1,6 @@
+flask
+flask-cors
+python-dotenv
+lxml
+# The database driver (sqlite3) is part of Python's standard library —
+# there is nothing to pip install for SQLite.

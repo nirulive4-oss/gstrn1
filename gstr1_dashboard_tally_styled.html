@@ -1,0 +1,224 @@
+
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:var(--font-sans);background:#F0F4F8;min-height:100vh}
+.top-bar{background:#1B3A6B;padding:10px 20px;display:flex;align-items:center;justify-content:space-between}
+.logo{color:#fff;font-size:13px;font-weight:500;display:flex;align-items:center;gap:8px}
+.logo-badge{background:#D4A017;color:#1B3A6B;font-size:10px;font-weight:700;padding:2px 7px;border-radius:3px;letter-spacing:0.5px}
+.nav-right{display:flex;align-items:center;gap:8px}
+.nav-right select{font-size:12px;padding:5px 10px;border-radius:4px;border:none;background:#2A4E8C;color:#fff;cursor:pointer}
+.status-pill{background:#D4A017;color:#1B3A6B;font-size:11px;font-weight:700;padding:4px 12px;border-radius:20px;letter-spacing:0.3px}
+.content{padding:16px 20px}
+.company-bar{background:#fff;border-radius:8px;border-left:4px solid #1B3A6B;padding:12px 16px;display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;box-shadow:0 1px 3px rgba(0,0,0,0.06)}
+.company-bar h2{font-size:15px;font-weight:500;color:#1B3A6B;margin-bottom:3px}
+.company-bar p{font-size:12px;color:#666;display:flex;gap:12px}
+.company-bar p span{color:#999}|
+.period-box{text-align:right}
+.period-box .p-label{font-size:10px;color:#999;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:2px}
+.period-box .p-val{font-size:13px;font-weight:500;color:#1B3A6B}
+.kpi-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:16px}
+.kpi-card{background:#fff;border-radius:8px;padding:14px 16px;border-top:3px solid #1B3A6B;box-shadow:0 1px 3px rgba(0,0,0,0.06)}
+.kpi-card.gold{border-top-color:#D4A017}
+.kpi-card.danger{border-top-color:#C0392B;cursor:pointer}
+.kpi-card.danger:hover{background:#FFF5F5}
+.kpi-card.warn{border-top-color:#E67E22}
+.kpi-label{font-size:10px;color:#888;text-transform:uppercase;letter-spacing:0.4px;margin-bottom:8px;font-weight:500}
+.kpi-value{font-size:26px;font-weight:500;color:#1B3A6B;line-height:1}
+.kpi-value.danger{color:#C0392B}
+.kpi-value.warn{color:#E67E22}
+.kpi-sub{font-size:10px;color:#aaa;margin-top:5px}
+.kpi-sub.link{color:#1B3A6B;font-weight:500;cursor:pointer}
+.kpi-sub.link:hover{text-decoration:underline}
+.section-head{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.section-head span{font-size:11px;font-weight:500;color:#1B3A6B;text-transform:uppercase;letter-spacing:0.5px}
+.section-head::after{content:'';flex:1;height:1px;background:#D4A017;opacity:0.4}
+.table-wrap{background:#fff;border-radius:8px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,0.06)}
+table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:12px}
+thead tr{background:#1B3A6B}
+thead th{color:#fff;padding:9px 10px;text-align:right;font-weight:500;font-size:11px;white-space:nowrap}
+thead th:first-child{text-align:left;width:200px}
+thead th:nth-child(2){width:65px;text-align:center}
+tr.group-row td{background:#EBF1F9;color:#1B3A6B;font-size:11px;font-weight:500;padding:5px 10px;border-bottom:1px solid #D8E4F0;letter-spacing:0.2px}
+tr.data-row td{padding:7px 10px;text-align:right;border-bottom:0.5px solid #EEF2F7;color:#444}
+tr.data-row td:first-child{text-align:left;color:#333}
+tr.data-row td:nth-child(2){text-align:center}
+tr.data-row:hover td{background:#F7FAFF}
+td.zero{color:#bbb}
+tr.total-row td{background:#EBF1F9;padding:8px 10px;text-align:right;font-weight:500;color:#1B3A6B;border-top:2px solid #1B3A6B}
+tr.total-row td:first-child{text-align:left}
+tr.total-row td:nth-child(2){text-align:center}
+.flags-panel{display:none}
+.flags-panel.show{display:block}
+.flags-top{background:#fff;border-radius:8px;padding:14px 16px;margin-bottom:12px;box-shadow:0 1px 3px rgba(0,0,0,0.06);display:flex;align-items:center;justify-content:space-between;border-left:4px solid #C0392B}
+.flags-top h3{font-size:13px;font-weight:500;color:#C0392B;display:flex;align-items:center;gap:6px}
+.back-btn{background:#1B3A6B;color:#fff;border:none;font-size:12px;padding:6px 14px;border-radius:4px;cursor:pointer;display:flex;align-items:center;gap:5px}
+.back-btn:hover{background:#2A4E8C}
+.flag-meta{font-size:11px;color:#888;margin-bottom:12px}
+.flag-group-label{font-size:10px;font-weight:500;color:#888;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:6px;padding:0 2px}
+.flag-card{display:flex;align-items:flex-start;gap:12px;background:#fff;border-radius:8px;padding:12px 14px;margin-bottom:8px;box-shadow:0 1px 3px rgba(0,0,0,0.06)}
+.flag-card.error{border-left:4px solid #C0392B}
+.flag-card.warning{border-left:4px solid #E67E22}
+.flag-card.info{border-left:4px solid #27AE60}
+.flag-icon{width:32px;height:32px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:16px;flex-shrink:0}
+.flag-icon.error{background:#FDECEB;color:#C0392B}
+.flag-icon.warning{background:#FEF5E7;color:#E67E22}
+.flag-icon.info{background:#EAFAF1;color:#27AE60}
+.flag-body{flex:1}
+.flag-code-row{display:flex;align-items:center;gap:8px;margin-bottom:3px}
+.flag-code-badge{font-size:10px;font-weight:700;padding:2px 7px;border-radius:3px;letter-spacing:0.3px}
+.flag-code-badge.error{background:#FDECEB;color:#C0392B}
+.flag-code-badge.warning{background:#FEF5E7;color:#E67E22}
+.flag-desc{font-size:12px;color:#333;margin-bottom:3px}
+.flag-action{font-size:11px;color:#888}
+.flag-count{font-size:11px;font-weight:500;color:#888;white-space:nowrap;margin-top:3px}
+.clear-card{background:#EAFAF1;border-radius:8px;padding:10px 14px;font-size:12px;color:#27AE60;display:flex;align-items:center;gap:8px}
+</style>
+
+<div class="top-bar">
+  <div class="logo">
+    <span class="logo-badge">GOLD</span>
+    <span style="color:#D4A017;font-weight:700;font-size:14px">Tally</span><span style="color:#fff;font-size:14px">Prime</span>
+    &nbsp;·&nbsp; GST Return Portal
+  </div>
+  <div class="nav-right">
+    <select><option>Swastika Enterprise</option><option>Company B</option></select>
+    <select><option>All Branches</option><option>Branch 1 — Coimbatore</option><option>Branch 2 — Chennai</option></select>
+    <select><option>Oct 2025</option><option>Sep 2025</option><option>Aug 2025</option></select>
+    <span class="status-pill">⚠ Not Filed</span>
+  </div>
+</div>
+
+<div class="content">
+
+  <div id="mainView">
+    <div class="company-bar">
+      <div>
+        <h2>Swastika Enterprise</h2>
+        <p>
+          <span>GSTIN:</span> 33AFBFS6656Q1ZB &nbsp;&nbsp;
+          <span>Return:</span> GSTR-1 &nbsp;&nbsp;
+          <span>Data:</span> 2023–25 Working Data
+        </p>
+      </div>
+      <div class="period-box">
+        <div class="p-label">Return period</div>
+        <div class="p-val">1 Oct 2025 – 31 Oct 2025</div>
+      </div>
+    </div>
+
+    <div class="kpi-grid">
+      <div class="kpi-card">
+        <div class="kpi-label">Total vouchers</div>
+        <div class="kpi-value">4,898</div>
+        <div class="kpi-sub">This period</div>
+      </div>
+      <div class="kpi-card gold">
+        <div class="kpi-label">Included in return</div>
+        <div class="kpi-value" style="color:#D4A017">—</div>
+        <div class="kpi-sub">Pending data</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Not relevant</div>
+        <div class="kpi-value">2,352</div>
+        <div class="kpi-sub">Excluded from return</div>
+      </div>
+      <div class="kpi-card warn">
+        <div class="kpi-label">Uncertain transactions</div>
+        <div class="kpi-value warn">2,546</div>
+        <div class="kpi-sub">Corrections needed</div>
+      </div>
+      <div class="kpi-card danger" onclick="showFlags()">
+        <div class="kpi-label">Conflicts with masters</div>
+        <div class="kpi-value danger">1</div>
+        <div class="kpi-sub link">View flags →</div>
+      </div>
+    </div>
+
+    <div class="section-head"><span>Return view — GSTR-1 table summary</span></div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th style="text-align:left">Particulars</th>
+            <th style="text-align:center">Vch count</th>
+            <th>Taxable amt</th>
+            <th>IGST</th>
+            <th>CGST</th>
+            <th>SGST / UTGST</th>
+            <th>Cess</th>
+            <th>Tax amt</th>
+            <th>Invoice amt</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr class="group-row"><td colspan="9">B2B supplies</td></tr>
+          <tr class="data-row"><td>B2B invoices — 4A, 4B, 4C, 6B, 6C</td><td class="zero">—</td><td class="zero">—</td><td class="zero">—</td><td class="zero">—</td><td class="zero">—</td><td class="zero">—</td><td class="zero">—</td><td class="zero">—</td></tr>
+
+          <tr class="group-row"><td colspan="9">B2C supplies</td></tr>
+          <tr class="data-row"><td>B2C (large) invoices — 5A, 5B</td><td class="zero">—</td><td class="zero">—</td><td class="zero">—</td><td class="zero">—</td><td class="zero">—</td><td class="zero">—</td><td class="zero">—</td><td class="zero">—</td></tr>
+          <tr class="data-row"><td>B2C (small) invoices — 7</td><td class="zero">—</td><td class="zero">—</td><td class="zero">—</td><td class="zero">—</td><td class="zero">—</td><td class="zero">—</td><td class="zero">—</td><td class="zero">—</td></tr>
+
+          <tr class="group-row"><td colspan="9">Exports &amp; zero rated</td></tr>
+          <tr class="data-row"><td>Export invoices — 6A</td><td class="zero">—</td><td class="zero">—</td><td class="zero">—</td><td class="zero">—</td><td class="zero">—</td><td class="zero">—</td><td class="zero">—</td><td class="zero">—</td></tr>
+
+          <tr class="group-row"><td colspan="9">Credit &amp; debit notes</td></tr>
+          <tr class="data-row"><td>CDN registered — 9B</td><td class="zero">—</td><td class="zero">—</td><td class="zero">—</td><td class="zero">—</td><td class="zero">—</td><td class="zero">—</td><td class="zero">—</td><td class="zero">—</td></tr>
+          <tr class="data-row"><td>CDN unregistered — 9C</td><td class="zero">—</td><td class="zero">—</td><td class="zero">—</td><td class="zero">—</td><td class="zero">—</td><td class="zero">—</td><td class="zero">—</td><td class="zero">—</td></tr>
+
+          <tr class="group-row"><td colspan="9">Nil / exempt / non-GST</td></tr>
+          <tr class="data-row"><td>Nil rated invoices — 8A, 8B, 8C, 8D</td><td class="zero">—</td><td class="zero">—</td><td class="zero">—</td><td class="zero">—</td><td class="zero">—</td><td class="zero">—</td><td class="zero">—</td><td class="zero">—</td></tr>
+
+          <tr class="group-row"><td colspan="9">Advances</td></tr>
+          <tr class="data-row"><td>Tax liability on advances — 11A(1), 11A(2)</td><td class="zero">—</td><td class="zero">—</td><td class="zero">—</td><td class="zero">—</td><td class="zero">—</td><td class="zero">—</td><td class="zero">—</td><td class="zero">—</td></tr>
+          <tr class="data-row"><td>Adjustment of advances — 11B(1), 11B(2)</td><td class="zero">—</td><td class="zero">—</td><td class="zero">—</td><td class="zero">—</td><td class="zero">—</td><td class="zero">—</td><td class="zero">—</td><td class="zero">—</td></tr>
+
+          <tr class="total-row">
+            <td>Total</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td><td>—</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="flags-panel" id="flagsPanel">
+    <div class="flags-top">
+      <h3><i class="ti ti-alert-triangle" aria-hidden="true"></i> Vouchers having conflicts with masters</h3>
+      <button class="back-btn" onclick="showMain()"><i class="ti ti-arrow-left"></i> Back to return view</button>
+    </div>
+    <div class="flag-meta">Period: 1 Oct 2025 – 31 Oct 2025 &nbsp;·&nbsp; GSTIN: 33AFBFS6656Q1ZB &nbsp;·&nbsp; 1 conflict found</div>
+
+    <div class="flag-group-label">Outward supplies — mismatch in information between masters and transactions</div>
+
+    <div class="flag-card error">
+      <div class="flag-icon error"><i class="ti ti-x" aria-hidden="true"></i></div>
+      <div class="flag-body">
+        <div class="flag-code-row">
+          <span class="flag-code-badge error">F-01 · Error</span>
+        </div>
+        <div class="flag-desc">Mismatch in GST registration details between the party and the transaction</div>
+        <div class="flag-action">Action: Update party GSTIN in Tally master → re-extract data → re-validate</div>
+      </div>
+      <div class="flag-count">1 voucher</div>
+    </div>
+
+    <div style="margin-top:16px">
+      <div class="flag-group-label">Other checks</div>
+      <div class="clear-card">
+        <i class="ti ti-circle-check" aria-hidden="true"></i>
+        No warnings or other errors found. All remaining tables are clear for this period.
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+function showFlags(){
+  document.getElementById('mainView').style.display='none';
+  document.getElementById('flagsPanel').classList.add('show');
+}
+function showMain(){
+  document.getElementById('mainView').style.display='block';
+  document.getElementById('flagsPanel').classList.remove('show');
+}
+</script>
