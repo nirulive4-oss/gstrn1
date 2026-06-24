@@ -8,6 +8,7 @@ office WiFi can reach it.  No internet required.
 """
 
 import os
+import re
 import socket
 import sqlite3
 

@@ -1441,12 +1441,73 @@ function getFlagReasonCard(f) {
   </div>`;
 }
 
+function getFlagsSkeletonHtml(view) {
+  let h = '<table id="flagsTable">';
+  if (view === 'group') {
+    h += '<thead><tr><th></th><th>Issue</th><th>Errors</th><th>Warnings</th><th>Info</th><th>Vouchers</th></tr></thead><tbody>';
+    for (let i = 0; i < 6; i++) {
+      h += `<tr>
+        <td style="width:30px;"><div class="skeleton-block" style="width:16px; display:inline-block;"></div></td>
+        <td style="text-align:left;"><div class="skeleton-block" style="width:70%; display:inline-block;"></div></td>
+        <td><div class="skeleton-block" style="width:30px; display:inline-block;"></div></td>
+        <td><div class="skeleton-block" style="width:30px; display:inline-block;"></div></td>
+        <td><div class="skeleton-block" style="width:30px; display:inline-block;"></div></td>
+        <td><div class="skeleton-block" style="width:40px; display:inline-block;"></div></td>
+      </tr>`;
+    }
+  } else if (view === 'customer') {
+    h += '<thead><tr><th></th><th>Customer</th><th>GSTIN</th><th>Errors</th><th>Warnings</th><th>Info</th><th>Total</th></tr></thead><tbody>';
+    for (let i = 0; i < 9; i++) {
+      h += `<tr>
+        <td style="width:30px;"><div class="skeleton-block" style="width:16px; display:inline-block;"></div></td>
+        <td style="text-align:left;"><div class="skeleton-block" style="width:60%; display:inline-block;"></div></td>
+        <td style="text-align:left;"><div class="skeleton-block" style="width:110px; display:inline-block;"></div></td>
+        <td><div class="skeleton-block" style="width:30px; display:inline-block;"></div></td>
+        <td><div class="skeleton-block" style="width:30px; display:inline-block;"></div></td>
+        <td><div class="skeleton-block" style="width:30px; display:inline-block;"></div></td>
+        <td><div class="skeleton-block" style="width:40px; display:inline-block;"></div></td>
+      </tr>`;
+    }
+  } else if (view === 'voucher') {
+    h += '<thead><tr><th></th><th>Voucher No</th><th>Date</th><th>Party</th><th>Invoice ₹</th><th>Branch</th><th>Flags Summary</th></tr></thead><tbody>';
+    for (let i = 0; i < 9; i++) {
+      h += `<tr>
+        <td style="width:30px;"><div class="skeleton-block" style="width:16px; display:inline-block;"></div></td>
+        <td style="text-align:left;"><div class="skeleton-block" style="width:80px; display:inline-block;"></div></td>
+        <td><div class="skeleton-block" style="width:75px; display:inline-block;"></div></td>
+        <td style="text-align:left;"><div class="skeleton-block" style="width:120px; display:inline-block;"></div></td>
+        <td><div class="skeleton-block" style="width:80px; display:inline-block;"></div></td>
+        <td style="text-align:left;"><div class="skeleton-block" style="width:80px; display:inline-block;"></div></td>
+        <td style="text-align:left;"><div class="skeleton-block" style="width:70%; display:inline-block;"></div></td>
+      </tr>`;
+    }
+  } else {
+    // List View
+    h += '<thead><tr><th>Code</th><th>Severity</th><th>Description</th><th>Voucher</th><th>Party</th><th>Branch</th><th>Invoice ₹</th><th>Flags count</th><th>Action</th></tr></thead><tbody>';
+    for (let i = 0; i < 9; i++) {
+      h += `<tr>
+        <td><div class="skeleton-block" style="width:40px; display:inline-block;"></div></td>
+        <td><div class="skeleton-block" style="width:60px; display:inline-block;"></div></td>
+        <td style="text-align:left;"><div class="skeleton-block" style="width:85%; display:inline-block;"></div></td>
+        <td style="text-align:left;"><div class="skeleton-block" style="width:70px; display:inline-block;"></div></td>
+        <td style="text-align:left;"><div class="skeleton-block" style="width:110px; display:inline-block;"></div></td>
+        <td style="text-align:left;"><div class="skeleton-block" style="width:80px; display:inline-block;"></div></td>
+        <td><div class="skeleton-block" style="width:80px; display:inline-block;"></div></td>
+        <td><div class="skeleton-block" style="width:30px; display:inline-block;"></div></td>
+        <td style="text-align:center;"><div class="skeleton-block" style="width:70px; display:inline-block;"></div></td>
+      </tr>`;
+    }
+  }
+  h += '</tbody></table>';
+  return h;
+}
+
 async function loadFlags(page){
   state.flagPage=page;
   const tableWrap = document.querySelector('#flagsTable').parentElement;
   
   if (state.flagView === 'group') {
-    tableWrap.innerHTML = '<table id="flagsTable"><thead><tr><th>Issue</th><th>Errors</th><th>Warnings</th><th>Info</th><th>Vouchers</th></tr></thead><tbody><tr><td colspan="5" class="loading"><span class="spinner"></span></td></tr></tbody></table>';
+    tableWrap.innerHTML = getFlagsSkeletonHtml('group');
     document.getElementById('flagsPager').innerHTML = '';
     
     let extra = 'page=1&per_page=100000';
@@ -1500,7 +1561,7 @@ async function loadFlags(page){
     window.currentFlagGroups = groupList;
     
   } else if (state.flagView === 'customer') {
-    tableWrap.innerHTML = '<table id="flagsTable"><thead><tr><th>Customer</th><th>GSTIN</th><th>Errors</th><th>Warnings</th><th>Info</th><th>Total</th></tr></thead><tbody><tr><td colspan="6" class="loading"><span class="spinner"></span></td></tr></tbody></table>';
+    tableWrap.innerHTML = getFlagsSkeletonHtml('customer');
     document.getElementById('flagsPager').innerHTML = '';
     
     let extra = 'page=1&per_page=100000';
@@ -1560,7 +1621,7 @@ async function loadFlags(page){
     window.currentFlagCustomers = custList;
     
   } else if (state.flagView === 'voucher') {
-    tableWrap.innerHTML = '<table id="flagsTable"><thead><tr><th></th><th>Voucher No</th><th>Date</th><th>Party</th><th>Invoice ₹</th><th>Branch</th><th>Flags Summary</th></tr></thead><tbody><tr><td colspan="7" class="loading"><span class="spinner"></span></td></tr></tbody></table>';
+    tableWrap.innerHTML = getFlagsSkeletonHtml('voucher');
     document.getElementById('flagsPager').innerHTML = '';
     
     let extra = 'page=1&per_page=100000';
@@ -1617,7 +1678,8 @@ async function loadFlags(page){
     
   } else {
     // List View
-    tableWrap.innerHTML = '<table id="flagsTable"><thead><tr><th>Code</th><th>Severity</th><th>Description</th><th>Voucher</th><th>Party</th><th>Branch</th><th>Invoice ₹</th><th>Flags count</th><th>Action</th></tr></thead><tbody><tr><td colspan="9" class="loading"><span class="spinner"></span></td></tr></tbody></table>';
+    tableWrap.innerHTML = getFlagsSkeletonHtml('list');
+    document.getElementById('flagsPager').innerHTML = '';
     let extra='page=1&per_page=100000';
     if(state.flagFilter==='resolved') extra+='&resolved=1';
     else if(state.flagFilter!=='all') extra+='&severity='+state.flagFilter+'&resolved=0';
