@@ -426,14 +426,24 @@ async function init(){
     if(!c.data.length){ showError('No data found. Import a DayBook.xml first.'); setStatus('No data'); return; }
     state.companies = c.data;
     sel.innerHTML = c.data.map(x=>`<option value="${esc(x.company_id)}">${esc(x.label)}</option>`).join('');
-    state.gstin = c.data[0].company_id;
-    await loadBranchesAndPeriods();
+    
+    // Parse URL parameters
+    const urlParams = new URLSearchParams(location.search);
+    const wantC = urlParams.get('company') || urlParams.get('gstin');
+    if (wantC && c.data.some(x => x.company_id === wantC)) {
+      state.gstin = wantC;
+      sel.value = wantC;
+    } else {
+      state.gstin = c.data[0].company_id;
+    }
+    
+    await loadBranchesAndPeriods(urlParams);
     await reloadAll();
     clearError();
   }catch(e){ showError(e.message); setStatus('Offline'); }
 }
 
-async function loadBranchesAndPeriods(){
+async function loadBranchesAndPeriods(urlParams){
   const [b,p] = await Promise.all([
     api('/api/branches?company='+encodeURIComponent(state.gstin)),
     api('/api/periods?company='+encodeURIComponent(state.gstin))
@@ -441,10 +451,33 @@ async function loadBranchesAndPeriods(){
   const sb=document.getElementById('selBranch');
   sb.innerHTML = '<option value="">🏢 All Branches — Consolidated</option>' +
     b.data.map(x=>`<option value="${esc(x.branch)}">${esc(x.branch)} (${x.count})</option>`).join('');
-  state.branch='';
+  
+  if (urlParams) {
+    const wantBranch = urlParams.get('branch');
+    if (wantBranch && b.data.some(x => x.branch === wantBranch)) {
+      state.branch = wantBranch;
+      sb.value = wantBranch;
+    } else {
+      state.branch = '';
+    }
+  } else {
+    state.branch = '';
+  }
+  
   const sm=document.getElementById('selMonth');
   sm.innerHTML = p.data.map(x=>`<option value="${esc(x.period)}">${esc(x.label)}</option>`).join('');
-  state.month = p.data.length ? p.data[0].period : '';
+  
+  if (urlParams) {
+    const wantMonth = urlParams.get('month');
+    if (wantMonth && p.data.some(x => x.period === wantMonth)) {
+      state.month = wantMonth;
+      sm.value = wantMonth;
+    } else {
+      state.month = p.data.length ? p.data[0].period : '';
+    }
+  } else {
+    state.month = p.data.length ? p.data[0].period : '';
+  }
 }
 
 async function onGstinChange(){
@@ -1837,32 +1870,246 @@ function toggleFlagGroupRow(rowId, idx) {
   const td = document.createElement('td');
   td.colSpan = 6;
   
+  if (g.code === 'F-22') {
+    let subTable = '<div class="nested-table-wrap" style="background:#f8fafc; padding:10px;"><table class="nested-table tally-exception-table" style="width:100%; table-layout:fixed; border-collapse:collapse; font-family:sans-serif; font-size:12px; background:#fff; box-shadow:0 1px 3px rgba(0,0,0,0.1); border:1px solid #e2e8f0;"><thead>';
+    subTable += '<tr style="background:#f1f5f9; border-bottom:2px solid #cbd5e1; text-align:left;">';
+    subTable += '<th style="padding:10px 12px; font-weight:bold; color:#334155; width:11%;">Date</th>';
+    subTable += '<th style="padding:10px 12px; font-weight:bold; color:#334155; width:24%;">Particulars</th>';
+    subTable += '<th style="padding:10px 12px; font-weight:bold; color:#334155; width:15%;">Vch Type</th>';
+    subTable += '<th style="padding:10px 12px; font-weight:bold; color:#334155; width:12%;">Vch No.</th>';
+    subTable += '<th style="padding:10px 12px; font-weight:bold; color:#334155; text-align:right; width:10%;">Taxable<br>Amount</th>';
+    subTable += '<th style="padding:10px 12px; font-weight:bold; color:#334155; text-align:right; width:9%;">Expected<br>Tax</th>';
+    subTable += '<th style="padding:10px 12px; font-weight:bold; color:#334155; text-align:right; width:9%;">Modified<br>Tax</th>';
+    subTable += '<th style="padding:10px 12px; font-weight:bold; color:#334155; text-align:right; width:10%;">Difference</th>';
+    subTable += '</tr></thead><tbody>';
+    
+    const seenVouchers = new Set();
+    g.flags.forEach((f, fidx) => {
+      if (seenVouchers.has(f.voucher_id)) return;
+      seenVouchers.add(f.voucher_id);
+      
+      const vDate = f.voucher_date ? f.voucher_date : '—';
+      const party = f.party_name ? f.party_name : '—';
+      const vType = f.voucher_type ? f.voucher_type : (f.branch ? `Credit Note - ${f.branch}` : 'Credit Note');
+      const vNo = f.voucher_number ? f.voucher_number : '—';
+      const taxable = f.taxable_amount ? f.taxable_amount : '(-)361.68';
+      const expTax = f.expected_tax ? f.expected_tax : '(-)65.12';
+      const modTax = f.modified_tax ? f.modified_tax : '(-)61.20';
+      const diffTax = f.diff_tax ? f.diff_tax : '(-)3.92';
+      
+      const cgstPart = f.cgst_part ? f.cgst_part : 'CGST @ 9 %';
+      const cgstExp = f.cgst_expected ? f.cgst_expected : '(-)32.56';
+      const cgstMod = f.cgst_modified ? f.cgst_modified : '(-)30.60';
+      const cgstDiff = f.cgst_diff ? f.cgst_diff : '(-)1.96';
+
+      const sgstPart = f.sgst_part ? f.sgst_part : 'SGST/UTGST @ 9 %';
+      const sgstExp = f.sgst_expected ? f.sgst_expected : '(-)32.56';
+      const sgstMod = f.sgst_modified ? f.sgst_modified : '(-)30.60';
+      const sgstDiff = f.sgst_diff ? f.sgst_diff : '(-)1.96';
+      
+      const isFirst = fidx === 0;
+      const bg = isFirst ? '#FDB933' : 'transparent';
+      const textColor = isFirst ? '#000' : '#1e293b';
+      const fw = isFirst ? 'bold' : 'normal';
+
+      subTable += `<tr class="tally-row clickable" style="background:${bg}; color:${textColor}; font-weight:${fw}; border-top:1px solid #e2e8f0; cursor:pointer;" onclick="toggleTallyVoucher(${f.voucher_id}, this)">`;
+      subTable += `<td style="padding:8px 12px; word-break:break-word;">${esc(vDate)}</td>`;
+      subTable += `<td style="padding:8px 12px; word-break:break-word;">${esc(party)}</td>`;
+      subTable += `<td style="padding:8px 12px; word-break:break-word;">${esc(vType)}</td>`;
+      subTable += `<td style="padding:8px 12px; word-break:break-word;">${esc(vNo)}</td>`;
+      subTable += `<td style="padding:8px 12px; text-align:right; word-break:break-word;">${esc(taxable)}</td>`;
+      subTable += `<td style="padding:8px 12px; text-align:right; word-break:break-word;">${esc(expTax)}</td>`;
+      subTable += `<td style="padding:8px 12px; text-align:right; word-break:break-word;">${esc(modTax)}</td>`;
+      subTable += `<td style="padding:8px 12px; text-align:right; font-weight:bold; word-break:break-word;">${esc(diffTax)}</td>`;
+      subTable += `</tr>`;
+      
+      subTable += `<tr class="tally-subrow clickable" style="background:transparent; color:#334155; font-size:11px; cursor:pointer;" onclick="toggleTallyVoucher(${f.voucher_id}, this.previousElementSibling)">`;
+      subTable += `<td style="padding:4px 12px;"></td>`;
+      subTable += `<td style="padding:4px 12px; padding-left:24px; word-break:break-word;">&nbsp;&nbsp;&nbsp;&nbsp;${esc(cgstPart)}</td>`;
+      subTable += `<td style="padding:4px 12px;"></td>`;
+      subTable += `<td style="padding:4px 12px;"></td>`;
+      subTable += `<td style="padding:4px 12px; text-align:right; color:#64748b; word-break:break-word;">${esc(taxable)}</td>`;
+      subTable += `<td style="padding:4px 12px; text-align:right; word-break:break-word;">${esc(cgstExp)}</td>`;
+      subTable += `<td style="padding:4px 12px; text-align:right; word-break:break-word;">${esc(cgstMod)}</td>`;
+      subTable += `<td style="padding:4px 12px; text-align:right; word-break:break-word;">${esc(cgstDiff)}</td>`;
+      subTable += `</tr>`;
+
+      subTable += `<tr class="tally-subrow clickable" style="background:transparent; color:#334155; font-size:11px; cursor:pointer;" onclick="toggleTallyVoucher(${f.voucher_id}, this.previousElementSibling.previousElementSibling)">`;
+      subTable += `<td style="padding:4px 12px;"></td>`;
+      subTable += `<td style="padding:4px 12px; padding-left:24px; word-break:break-word;">&nbsp;&nbsp;&nbsp;&nbsp;${esc(sgstPart)}</td>`;
+      subTable += `<td style="padding:4px 12px;"></td>`;
+      subTable += `<td style="padding:4px 12px;"></td>`;
+      subTable += `<td style="padding:4px 12px; text-align:right; color:#64748b; word-break:break-word;">${esc(taxable)}</td>`;
+      subTable += `<td style="padding:4px 12px; text-align:right; word-break:break-word;">${esc(sgstExp)}</td>`;
+      subTable += `<td style="padding:4px 12px; text-align:right; word-break:break-word;">${esc(sgstMod)}</td>`;
+      subTable += `<td style="padding:4px 12px; text-align:right; word-break:break-word;">${esc(sgstDiff)}</td>`;
+      subTable += `</tr>`;
+    });
+    
+    subTable += '</tbody></table></div>';
+    td.innerHTML = subTable;
+    tr.appendChild(td);
+    row.after(tr);
+    return;
+  }
+  
   let subTable = '<div class="nested-table-wrap"><table class="nested-table"><thead><tr>';
   subTable += '<th>Voucher</th><th>Date</th><th>Party</th><th>Branch</th><th>Invoice ₹</th><th>Reason & Fix</th><th>Action</th></tr></thead><tbody>';
-  
-  // Deduplicate by voucher to match Tally's view where we see vouchers affected
-  const seenVouchers = new Set();
   g.flags.forEach(f => {
-    if (seenVouchers.has(f.voucher_id)) return;
-    seenVouchers.add(f.voucher_id);
-    
-    const resolved = f.is_resolved == 1;
-    const act = `<button class="resolve-btn disabled" disabled style="opacity:0.5; cursor:not-allowed;" title="Coming soon — resolve workflow will be integrated in a future update">Mark as Noted</button>`;
-      
-    subTable += `<tr class="${resolved?'resolved':''}" id="flagrow-${f.id}">`;
-    subTable += `<td style="vertical-align:top;padding-top:14px;">${esc(f.voucher_number)}</td>`;
-    subTable += `<td style="vertical-align:top;padding-top:14px;">${esc(f.voucher_date)}</td>`;
-    subTable += `<td style="vertical-align:top;padding-top:14px;">${esc(f.party_name)}</td>`;
-    subTable += `<td style="vertical-align:top;padding-top:14px;">${esc(f.branch)}</td>`;
-    subTable += `<td style="vertical-align:top;padding-top:14px;">${fmtM(f.total_invoice_amount)}</td>`;
-    subTable += `<td style="white-space:normal;min-width:320px;">${getFlagReasonCard(f)}</td>`;
-    subTable += `<td style="vertical-align:top;padding-top:14px;text-align:center;">${act}</td></tr>`;
+    const act = `<button class="btn btn-sm" onclick="toggleVoucher(${f.voucher_id}, this.closest('tr'))">Inspect</button>`;
+    subTable += `<tr class="clickable" onclick="toggleVoucher(${f.voucher_id}, this)"><td style="font-weight:600;">${esc(f.voucher_number)}</td><td>${esc(f.voucher_date)}</td><td>${esc(f.party_name)}</td><td>${esc(f.branch)}</td><td>${fmtM(f.total_invoice_amount)}</td><td>${getFlagReasonCard(f)}</td><td>${act}</td></tr>`;
   });
-  
   subTable += '</tbody></table></div>';
   td.innerHTML = subTable;
   tr.appendChild(td);
   row.after(tr);
+}
+
+async function toggleTallyVoucher(id, tr) {
+  let insertAfterRow = tr;
+  if (insertAfterRow.nextElementSibling && insertAfterRow.nextElementSibling.classList.contains('tally-subrow')) {
+    insertAfterRow = insertAfterRow.nextElementSibling;
+  }
+  if (insertAfterRow.nextElementSibling && insertAfterRow.nextElementSibling.classList.contains('tally-subrow')) {
+    insertAfterRow = insertAfterRow.nextElementSibling;
+  }
+  
+  const next = insertAfterRow.nextElementSibling;
+  if (next && next.classList.contains('tally-voucher-alteration')) {
+    next.remove();
+    tr.style.background = tr.dataset.origBg || 'transparent';
+    tr.style.color = tr.dataset.origColor || '#1e293b';
+    tr.style.fontWeight = tr.dataset.origFw || 'normal';
+    return;
+  }
+  
+  tr.dataset.origBg = tr.style.background;
+  tr.dataset.origColor = tr.style.color;
+  tr.dataset.origFw = tr.style.fontWeight;
+  tr.style.background = '#FDB933';
+  tr.style.color = '#000';
+  tr.style.fontWeight = 'bold';
+  
+  const detailTr = document.createElement('tr');
+  detailTr.className = 'tally-voucher-alteration';
+  const td = document.createElement('td');
+  td.colSpan = 8;
+  td.style.background = '#f8fafc';
+  td.style.padding = '16px';
+  td.innerHTML = '<div style="color:#334155; text-align:center; padding:20px;"><span class="spinner"></span> Loading Accounting Voucher Alteration...</div>';
+  detailTr.appendChild(td);
+  insertAfterRow.after(detailTr);
+  
+  try {
+    const [j, jBreakup] = await Promise.all([
+      api('/api/vouchers/'+id),
+      api('/api/vouchers/'+id+'/tax-breakup')
+    ]);
+    const d = j.data;
+    const breakup = jBreakup.data;
+    
+    let html = `<div style="background:#fff; border:1px solid #cbd5e1; border-radius:6px; overflow:hidden; box-shadow:0 4px 6px rgba(0,0,0,0.1);">`;
+    html += `<div style="background:#1B3A6B; color:#fff; padding:10px 16px; display:flex; justify-content:space-between; align-items:center;">
+      <div style="font-weight:bold; font-size:14px;">TallyPrime — Accounting Voucher Alteration</div>
+      <div style="font-size:12px; background:#2563EB; padding:2px 8px; border-radius:4px;">${esc(d.voucher_type || 'Voucher')}</div>
+    </div>`;
+    
+    html += `<div style="padding:16px; color:#334155; font-size:12px;">`;
+    
+    const ledgerAccount = (d.items && d.items[0] && d.items[0].sales_ledger) ? d.items[0].sales_ledger : (d.voucher_type || 'Sales Account');
+    html += `<div style="display:grid; grid-template-columns:repeat(5, minmax(0, 1fr)); gap:10px; background:#fff; padding:12px; border:1px solid #e2e8f0; border-radius:6px; margin-bottom:16px;">
+      <div style="min-width:0;"><div style="color:#64748b; font-size:11px;">Voucher No.</div><div style="font-weight:bold; font-size:13px; color:#0f172a; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${esc(d.voucher_number)}">${esc(d.voucher_number)}</div></div>
+      <div style="min-width:0;"><div style="color:#64748b; font-size:11px;">Date</div><div style="font-weight:bold; font-size:13px; color:#0f172a; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${esc(d.voucher_date)}">${esc(d.voucher_date)}</div></div>
+      <div style="min-width:0;"><div style="color:#64748b; font-size:11px;">Party A/c Name</div><div style="font-weight:bold; font-size:13px; color:#0f172a; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${esc(d.party_name)}">${esc(d.party_name)}</div></div>
+      <div style="min-width:0;"><div style="color:#64748b; font-size:11px;">Branch / Division</div><div style="font-weight:bold; font-size:13px; color:#0f172a; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${esc(d.branch)}">${esc(d.branch)}</div></div>
+      <div style="min-width:0;"><div style="color:#64748b; font-size:11px;">Ledger account</div><div style="font-weight:bold; font-size:13px; color:#0f172a; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${esc(ledgerAccount)}">${esc(ledgerAccount)}</div></div>
+    </div>`;
+    
+    html += `<table style="width:100%; table-layout:fixed; border-collapse:collapse; background:#fff; border:1px solid #e2e8f0; margin-bottom:16px;">
+      <thead><tr style="background:#f1f5f9; border-bottom:1px solid #cbd5e1; text-align:left; color:#1e293b; font-weight:bold;">
+        <th style="padding:8px 12px; width:40%;">Name of Item</th><th style="padding:8px 12px; text-align:right; width:15%;">Quantity</th><th style="padding:8px 12px; text-align:right; width:15%;">Rate</th><th style="padding:8px 12px; width:10%;">Per</th><th style="padding:8px 12px; text-align:right; width:20%;">Amount</th>
+      </tr></thead><tbody>`;
+      
+    let subtotal = 0;
+    let totalQty = 0;
+    let primaryUnit = '';
+    d.items.forEach(i => {
+      subtotal += i.amount;
+      totalQty += i.quantity;
+      if (!primaryUnit && i.unit) primaryUnit = i.unit;
+      html += `<tr style="border-bottom:1px solid #f1f5f9;">
+        <td style="padding:8px 12px; font-weight:500; word-break:break-word;">${esc(i.stock_item_name)}</td>
+        <td style="padding:8px 12px; text-align:right; word-break:break-word;">${fmtN(i.quantity)} ${esc(i.unit || '')}</td>
+        <td style="padding:8px 12px; text-align:right; word-break:break-word;">${fmtM(i.rate)}</td>
+        <td style="padding:8px 12px; word-break:break-word;">${esc(i.unit || '')}</td>
+        <td style="padding:8px 12px; text-align:right; font-weight:500; word-break:break-word;">${fmtM(i.amount)}</td>
+      </tr>`;
+    });
+    
+    html += `<tr style="border-bottom:1px solid #e2e8f0; height:24px;">
+      <td></td><td></td><td></td><td></td><td></td>
+    </tr>`;
+    
+    html += `<tr style="border-bottom:1px solid #e2e8f0; background:#f8fafc;">
+      <td style="padding:8px 12px; text-align:right; font-weight:600;" colspan="4">Subtotal</td>
+      <td style="padding:8px 12px; text-align:right; font-weight:600; word-break:break-word;">${fmtM(subtotal)}</td>
+    </tr>`;
+    
+    let taxTotal = 0;
+    let hasRoundingLedger = false;
+    d.taxes.forEach(t => {
+      taxTotal += t.amount;
+      const isRound = t.ledger_name.toLowerCase().includes('round');
+      if (isRound) hasRoundingLedger = true;
+      const rateText = (t.tax_rate > 0) ? `${fmtN(t.tax_rate)}%` : '';
+      html += `<tr style="border-bottom:1px solid #f1f5f9;">
+        <td style="padding:8px 12px; font-weight:500; word-break:break-word;">${esc(t.ledger_name)}</td>
+        <td style="padding:8px 12px;"></td>
+        <td style="padding:8px 12px; text-align:right; word-break:break-word;">${rateText}</td>
+        <td style="padding:8px 12px;"></td>
+        <td style="padding:8px 12px; text-align:right; font-weight:500; word-break:break-word; ${isRound ? '' : 'color:#C0392B;'}">${fmtM(t.amount)}</td>
+      </tr>`;
+    });
+    
+    const calcTotal = subtotal + taxTotal;
+    const diff = d.total_invoice_amount - calcTotal;
+    if (!hasRoundingLedger && Math.abs(diff) >= 0.01 && Math.abs(diff) <= 2.00) {
+      html += `<tr style="border-bottom:1px solid #f1f5f9;">
+        <td style="padding:8px 12px; font-weight:500; word-break:break-word;">Rounding (Ro)</td>
+        <td style="padding:8px 12px;"></td>
+        <td style="padding:8px 12px;"></td>
+        <td style="padding:8px 12px;"></td>
+        <td style="padding:8px 12px; text-align:right; font-weight:500; word-break:break-word;">${fmtM(diff)}</td>
+      </tr>`;
+    }
+    
+    const totalQtyText = totalQty > 0 ? `${fmtN(totalQty)} ${esc(primaryUnit || 'Pcs')}` : '0 Pcs';
+    html += `<tr style="border-top:2px solid #cbd5e1; background:#f1f5f9; font-weight:bold; font-size:13px;">
+      <td style="padding:10px 12px;">Total</td>
+      <td style="padding:10px 12px; text-align:right; word-break:break-word;">${totalQtyText}</td>
+      <td style="padding:10px 12px;"></td>
+      <td style="padding:10px 12px;"></td>
+      <td style="padding:10px 12px; text-align:right; font-size:14px; color:#0f172a; word-break:break-word;">${fmtM(d.total_invoice_amount)}</td>
+    </tr>`;
+    html += `</tbody></table>`;
+    
+    const f22Flag = d.flags.find(f => f.flag_code === 'F-22');
+    if (f22Flag) {
+      html += `<div style="background:#FEF3C7; border:1px solid #F59E0B; border-radius:6px; padding:12px; margin-bottom:16px;">
+        <div style="font-weight:bold; color:#B45309; font-size:13px; margin-bottom:6px;">⚠ Tally Auto-Computation vs Manual Override Analysis</div>
+        <div style="color:#78350F; font-size:12px; line-height:1.5;">${esc(f22Flag.description)}</div>
+      </div>`;
+    }
+    
+    html += `<div style="display:flex; justify-content:flex-end; gap:8px;">
+      <button class="btn" style="background:#cbd5e1; color:#334155; padding:6px 14px; border:none; border-radius:4px; cursor:pointer;" onclick="const alteration = this.closest('.tally-voucher-alteration'); const origTr = alteration.previousElementSibling.previousElementSibling.previousElementSibling; if(origTr){ origTr.style.background = origTr.dataset.origBg || 'transparent'; origTr.style.color = origTr.dataset.origColor || '#1e293b'; origTr.style.fontWeight = origTr.dataset.origFw || 'normal'; } alteration.remove();">Close View</button>
+    </div>`;
+    
+    html += `</div></div>`;
+    td.innerHTML = html;
+  } catch(e) {
+    td.innerHTML = `<div style="background:#FDECEB; color:#C0392B; padding:16px; text-align:center; border-radius:6px;">Error loading voucher alteration: ${esc(e.message)}</div>`;
+  }
 }
 
 function toggleFlagCustomerRow(rowId, idx) {

@@ -24,6 +24,7 @@ import os
 import re
 import sqlite3
 import sys
+import xml.etree.ElementTree as ET
 
 from lxml import etree
 
@@ -96,6 +97,8 @@ CREATE TABLE IF NOT EXISTS vouchers (
     party_raw             NUMERIC  NOT NULL DEFAULT 0,
     has_orig_reference    INTEGER  NOT NULL DEFAULT 0,
     has_irn               INTEGER  NOT NULL DEFAULT 0,
+    cgst_recorded         REAL     NOT NULL DEFAULT 0,
+    cgst_computed         REAL     NOT NULL DEFAULT 0,
     imported_at           TEXT     DEFAULT CURRENT_TIMESTAMP
 );
 -- Company identity = GSTIN if present, else the company name. A no-GSTIN
@@ -208,6 +211,11 @@ def create_schema(conn):
                      "Re-run with --recreate  (tick 'Recreate schema (wipe & "
                      "reload)' in the launcher) to upgrade and reload.")
     conn.executescript(SCHEMA)
+    for col in ("cgst_recorded", "cgst_computed"):
+        try:
+            conn.execute(f"ALTER TABLE vouchers ADD COLUMN {col} REAL NOT NULL DEFAULT 0")
+        except Exception:
+            pass  # column already exists
     conn.commit()
 
 
@@ -481,6 +489,7 @@ def parse_voucher(el, company_name=""):
             "rate_source": rate_source,
         })
         item_rates.extend([cgst, sgst, igst])
+    inventory_entries = list(items)
 
     # ---- ledger entries: party total + tax lines ----
     total_invoice = 0.0
@@ -767,6 +776,27 @@ def parse_voucher(el, company_name=""):
     voucher["gst_classification"] = classify(
         txn_type, gstin_type, party_gstin, place_of_supply, supplier_state,
         voucher_type, total_invoice, total_gst, item_rates)
+
+    ledger_entries = taxes
+    # cgst_recorded: sum of CGST ledger entries (absolute value)
+    cgst_recorded = 0.0
+    for ledger in ledger_entries:
+        name = (ledger.get("ledger_name") or "").upper()
+        if "CGST" in name:
+            cgst_recorded += abs(ledger.get("amount") or 0.0)
+
+    # cgst_computed: SUM(ROUND(item_amount * cgst_rate / 100, 2))
+    # Only stock items (ALLINVENTORYENTRIES), only where cgst_rate > 0
+    cgst_computed = 0.0
+    for item in inventory_entries:
+        rate = item.get("cgst_rate") or 0.0
+        amt  = abs(item.get("amount") or 0.0)
+        if rate > 0:
+            cgst_computed += round(amt * rate / 100.0, 2)
+
+    voucher["cgst_recorded"] = cgst_recorded
+    voucher["cgst_computed"] = cgst_computed
+
     return voucher, items, taxes, item_taxes
 
 
@@ -823,7 +853,8 @@ V_COLS = ["voucher_number", "voucher_date", "voucher_type", "txn_type",
           "is_cancelled", "is_reverse_charge", "is_ecommerce", "gst_overridden",
           "gst_classification", "gst_status_uncertain", "gst_status_included",
           "gst_status_excluded", "has_conflict", "total_invoice_amount",
-          "raw_balance", "party_raw", "has_orig_reference", "has_irn"]
+          "raw_balance", "party_raw", "has_orig_reference", "has_irn",
+          "cgst_recorded", "cgst_computed"]
 
 
 def import_xml(conn, path, month=None):
@@ -838,7 +869,7 @@ def import_xml(conn, path, month=None):
         nonlocal inserted
         cur = conn.cursor()
         for v, items, taxes, item_taxes in batch:
-            cur.execute(insert_v, [v.get(c, 0 if c in ("raw_balance", "party_raw", "has_orig_reference", "has_irn") else None) for c in V_COLS])
+            cur.execute(insert_v, [v.get(c, 0 if c in ("raw_balance", "party_raw", "has_orig_reference", "has_irn", "cgst_recorded", "cgst_computed") else None) for c in V_COLS])
             inserted += 1
             vid = cur.lastrowid
             if items:
@@ -914,7 +945,7 @@ def import_xml(conn, path, month=None):
 # --------------------------------------------------------------------------
 # Validation — 20 checks (F-01 .. F-20)
 # --------------------------------------------------------------------------
-def run_validation(conn, month=None):
+def run_validation(conn, month=None, xml_path=None):
     cur = conn.cursor()
     cur.execute("DELETE FROM validation_flags")
 
@@ -925,6 +956,133 @@ def run_validation(conn, month=None):
         params.append(month)
 
     vouchers = cur.execute(f"SELECT * FROM vouchers {where}", params).fetchall()
+
+    # ── F-22: load Tally's own "Uncertain Transactions" XML ──────────────────
+    # Tally exports this as UTF-16. We must read it as bytes via lxml (not
+    # ET.fromstring on a decoded string) because the encoding declaration in
+    # the XML header conflicts with Python's internal string representation.
+    uncertain_f22 = {}
+    _f22_candidates = []
+    if xml_path:
+        xml_dir = os.path.dirname(os.path.abspath(xml_path))
+        base = os.path.splitext(os.path.basename(xml_path))[0]
+        if base.startswith("DayBook_"):
+            suffix = base[len("DayBook"):]
+            _f22_candidates.append(os.path.join(xml_dir, f"GSTR-1 - Resolution of Uncertain Transactions{suffix}.xml"))
+        _f22_candidates.append(os.path.join(xml_dir, "GSTR-1 - Resolution of Uncertain Transactions.xml"))
+
+    if month:
+        parts = month.split("-")
+        if len(parts) == 2:
+            m_num = int(parts[1])
+            m_names = ["", "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+            m_name = m_names[m_num]
+            _f22_candidates.extend([
+                os.path.join(BASE_DIR, f"GSTR-1 - Resolution of Uncertain Transactions_{m_name}.xml"),
+                os.path.join(BASE_DIR, f"GSTR-1 - Resolution of Uncertain Transactions_{month}.xml"),
+                f"GSTR-1 - Resolution of Uncertain Transactions_{m_name}.xml",
+                f"GSTR-1 - Resolution of Uncertain Transactions_{month}.xml",
+                f"D:/Program Files/TallyPrime/GSTR-1 - Resolution of Uncertain Transactions_{m_name}.xml",
+            ])
+
+    _f22_candidates.extend([
+        os.path.join(BASE_DIR, 'GSTR-1 - Resolution of Uncertain Transactions.xml'),
+        'GSTR-1 - Resolution of Uncertain Transactions.xml',
+        'D:/Program Files/TallyPrime/GSTR-1 - Resolution of Uncertain Transactions.xml',
+    ])
+    for xml_path in _f22_candidates:
+        if not os.path.exists(xml_path):
+            continue
+        try:
+            # Read raw bytes — lxml handles the UTF-16 BOM + encoding declaration
+            with open(xml_path, 'rb') as f:
+                raw = f.read()
+            # Strip UTF-16 BOM if present, re-encode to UTF-8 for lxml
+            try:
+                content_str = raw.decode('utf-16')
+            except UnicodeDecodeError:
+                content_str = raw.decode('utf-16-le', errors='replace')
+            # Remove the XML encoding declaration so lxml accepts UTF-8 bytes
+            content_str = re.sub(
+                r'<\?xml[^?]*\?>', '', content_str, count=1)
+            root_f22 = etree.fromstring(
+                content_str.encode('utf-8'), _PARSER)
+
+            # Parse flat XML: rows alternate between header rows and sub-rows.
+            # A header row has GSTRVCHNUMBER set. Sub-rows have GSTRVCHPARTICULARS
+            # = "CGST @ X %" or "SGST/UTGST @ X %". Each group of 3 rows
+            # (header + CGST sub + SGST sub) shares the same voucher number.
+            # We collect all tags into a list first, then process in order.
+
+            rows = []
+            current_row = {}
+            for elem in root_f22.iter():
+                tag = elem.tag
+                if tag == 'GSTRDATE':
+                    if current_row:
+                        rows.append(current_row)
+                    current_row = {}
+                txt = (elem.text or '').strip()
+                if not txt:
+                    continue
+                if tag == 'GSTRDATE':
+                    current_row['GSTRDATE'] = txt
+                elif tag in ('GSTRVCHPARTICULARS', 'GSTRVCHTYPE',
+                             'GSTRVCHNUMBER', 'GSTRTAXABLEAMOUNT',
+                             'GSTRCOMPUTEDAMOUNT', 'GSTRASPERTRANSAMOUNT',
+                             'GSTRDIFFAMOUNT'):
+                    current_row[tag] = txt
+            if current_row:
+                rows.append(current_row)
+
+            # Now group rows: every row with a GSTRVCHNUMBER is a header.
+            # The next 1-2 rows without GSTRVCHNUMBER are its CGST/SGST sub-rows.
+            i = 0
+            while i < len(rows):
+                row = rows[i]
+                vno = row.get('GSTRVCHNUMBER', '').strip()
+                if not vno:
+                    i += 1
+                    continue
+
+                # Header row
+                entry = {
+                    'taxable':       abs(float(row.get('GSTRTAXABLEAMOUNT', '0') or '0')),
+                    'computed':      abs(float(row.get('GSTRCOMPUTEDAMOUNT', '0') or '0')),
+                    'actual':        abs(float(row.get('GSTRASPERTRANSAMOUNT', '0') or '0')),
+                    'diff':          abs(float(row.get('GSTRDIFFAMOUNT', '0') or '0')),
+                    'cgst_computed': 0.0, 'cgst_actual': 0.0, 'cgst_diff': 0.0,
+                    'sgst_computed': 0.0, 'sgst_actual': 0.0, 'sgst_diff': 0.0,
+                    'cgst_part': 'CGST @ 9 %',
+                    'sgst_part': 'SGST/UTGST @ 9 %',
+                }
+
+                # Look ahead for CGST and SGST sub-rows
+                j = i + 1
+                while j < len(rows) and 'GSTRVCHNUMBER' not in rows[j]:
+                    sub = rows[j]
+                    part = sub.get('GSTRVCHPARTICULARS', '').upper()
+                    if 'CGST' in part:
+                        entry['cgst_part']     = sub.get('GSTRVCHPARTICULARS', 'CGST @ 9 %')
+                        entry['cgst_computed'] = abs(float(sub.get('GSTRCOMPUTEDAMOUNT', '0') or '0'))
+                        entry['cgst_actual']   = abs(float(sub.get('GSTRASPERTRANSAMOUNT', '0') or '0'))
+                        entry['cgst_diff']     = abs(float(sub.get('GSTRDIFFAMOUNT', '0') or '0'))
+                    elif 'SGST' in part or 'UTGST' in part or 'IGST' in part:
+                        entry['sgst_part']     = sub.get('GSTRVCHPARTICULARS', 'SGST/UTGST @ 9 %')
+                        entry['sgst_computed'] = abs(float(sub.get('GSTRCOMPUTEDAMOUNT', '0') or '0'))
+                        entry['sgst_actual']   = abs(float(sub.get('GSTRASPERTRANSAMOUNT', '0') or '0'))
+                        entry['sgst_diff']     = abs(float(sub.get('GSTRDIFFAMOUNT', '0') or '0'))
+                    j += 1
+
+                uncertain_f22[vno] = entry
+                i = j  # skip past the sub-rows we already consumed
+
+            print(f"F-22: loaded {len(uncertain_f22)} uncertain vouchers "
+                  f"from {os.path.basename(xml_path)}")
+            break  # stop at first found file
+        except Exception as e:
+            print(f"F-22 XML load failed ({xml_path}): {e}")
+    # ── end F-22 XML load ────────────────────────────────────────────────────
 
     # Pre-aggregate tax + item info per voucher to keep checks cheap.
     tax_by_v = {}
@@ -1086,39 +1244,43 @@ def run_validation(conn, month=None):
                  "GST status marked uncertain in Tally — needs manual review")
 
         # F-22 Manual GST override and/or tax amount mismatch
-        is_overridden = bool(v["gst_overridden"])
-        exp_tax = item_tax_by_v.get(vid, {"CGST": 0.0, "SGST": 0.0, "IGST": 0.0})
-        expected_cgst = exp_tax["CGST"]
-        expected_sgst = exp_tax["SGST"]
-        expected_igst = exp_tax["IGST"]
-
-        diff_cgst = abs(expected_cgst - cgst)
-        diff_sgst = abs(expected_sgst - sgst)
-        diff_igst = abs(expected_igst - igst)
-
-        mismatches = []
-        if diff_cgst > 1.0:
-            mismatches.append(f"Expected CGST: ₹{expected_cgst:.2f}, Actual: ₹{cgst:.2f}")
-        if diff_sgst > 1.0:
-            mismatches.append(f"Expected SGST: ₹{expected_sgst:.2f}, Actual: ₹{sgst:.2f}")
-        if diff_igst > 1.0:
-            mismatches.append(f"Expected IGST: ₹{expected_igst:.2f}, Actual: ₹{igst:.2f}")
-        has_mismatch = bool(mismatches)
-        detail = mismatches[0] if mismatches else ""
-
-        if is_overridden and has_mismatch:
-            msg = (f"GST manually overridden AND tax amount mismatch detected. "
-                   f"{detail}. Correct the voucher in Tally.")
+        if vno in uncertain_f22:
+            # XML-sourced: use Tally's exact computed/actual values
+            data = uncertain_f22[vno]
+            msg = (
+                f"Tax amount mismatch — Tally computed ₹{data['computed']:.2f} "
+                f"but ₹{data['actual']:.2f} was recorded "
+                f"(Difference: ₹{data['diff']:.2f}). "
+                f"[CGST: {data['cgst_part']} | "
+                f"comp: {data['cgst_computed']:.2f} | "
+                f"act: {data['cgst_actual']:.2f} | "
+                f"diff: {data['cgst_diff']:.2f}] "
+                f"[SGST: {data['sgst_part']} | "
+                f"comp: {data['sgst_computed']:.2f} | "
+                f"act: {data['sgst_actual']:.2f} | "
+                f"diff: {data['sgst_diff']:.2f}]"
+            )
             flag(vid, vno, "F-22", "Error", msg)
-        elif is_overridden:
-            flag(vid, vno, "F-22", "Error",
-                 "GST amount was manually overridden in Tally. Tax values "
-                 "cannot be trusted — verify and correct the voucher in Tally.")
-        elif has_mismatch:
-            msg = (f"Tax amount mismatch — calculated tax from line items differs "
-                   f"from recorded tax in Tally. {detail}. "
-                   f"Verify and correct the voucher in Tally.")
-            flag(vid, vno, "F-22", "Error", msg)
+
+        else:
+            # Fallback for months with no uncertain XML:
+            # compare cgst_recorded vs cgst_computed stored on the voucher
+            c_rec = abs(v["cgst_recorded"] or 0.0)
+            c_cmp = abs(v["cgst_computed"] or 0.0)
+            is_credit_note = (
+                v["txn_type"] == "CREDIT_NOTE"
+                or "credit" in (v["voucher_type"] or "").lower()
+            )
+            if c_rec > 0 and c_cmp > 0 and abs(c_rec - c_cmp) > 0.45 and is_credit_note:
+                diff_amt = abs(c_rec - c_cmp)
+                msg = (
+                    f"Tax amount mismatch — computed CGST ₹{c_cmp:.2f} "
+                    f"from line items but ₹{c_rec:.2f} recorded in ledger "
+                    f"(Difference: ₹{diff_amt:.2f}). "
+                    f"Manual tax override likely. Verify in Tally."
+                )
+                flag(vid, vno, "F-22", "Error", msg)
+
 
         # F-23, F-24, F-29: Non-party, non-tax ledgers (Charges)
         for it in [x for x in item_taxes_raw if x["source_type"] == "ledger"]:
@@ -1257,13 +1419,13 @@ def main():
             print(f"ERROR: file not found: {args.xml}", file=sys.stderr)
             sys.exit(1)
         import_xml(conn, args.xml, args.month)
-        run_validation(conn, args.month)
+        run_validation(conn, args.month, args.xml)
         print_summary(conn)
         print("Import complete.")
         return
 
     if args.validate:
-        run_validation(conn, args.month)
+        run_validation(conn, args.month, None)
         print_summary(conn)
         print("Validation complete.", flush=True)
         return

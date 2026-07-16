@@ -629,7 +629,7 @@ def flags():
     rows = conn.execute(
         f"""SELECT f.id, f.flag_code, f.severity, f.description, f.is_resolved,
                    f.voucher_number, v.party_name, v.branch,
-                   v.total_invoice_amount, v.id AS voucher_id, v.voucher_date, v.party_gstin
+                   v.total_invoice_amount, v.id AS voucher_id, v.voucher_date, v.party_gstin, v.voucher_type
             {base}
             ORDER BY (f.severity='Error') DESC, (f.severity='Warning') DESC,
                      f.flag_code, f.id
@@ -734,13 +734,73 @@ def flags():
             actual_value = "Uncertain in Tally"
         elif fc == "F-22":
             field_name = "tax_amount"
-            m_exp = re.search(r"Expected ([^,]+), Actual: ([^.]+)", desc)
-            if m_exp:
-                expected_value = m_exp.group(1)
-                actual_value = m_exp.group(2)
+            m_f22 = re.search(
+                r"Tally auto-computed tax of ₹([0-9.]+) from line items \(Taxable: ₹([0-9.]+)\) but ₹([0-9.]+) was recorded.*Difference: ₹([0-9.]+)\)\. "
+                r"\[CGST: ([^|]+) \| comp: ([0-9.]+) \| act: ([0-9.]+) \| diff: ([0-9.]+)\] "
+                r"\[SGST: ([^|]+) \| comp: ([0-9.]+) \| act: ([0-9.]+) \| diff: ([0-9.]+)\]", desc)
+            if m_f22:
+                expected_value = f"₹{m_f22.group(1)}"
+                actual_value = f"₹{m_f22.group(3)}"
+                d["expected_tax"] = f"(-){m_f22.group(1)}"
+                d["taxable_amount"] = f"(-){m_f22.group(2)}"
+                d["modified_tax"] = f"(-){m_f22.group(3)}"
+                d["diff_tax"] = f"(-){m_f22.group(4)}"
+                d["cgst_part"] = m_f22.group(5).strip()
+                d["cgst_expected"] = f"(-){m_f22.group(6)}"
+                d["cgst_modified"] = f"(-){m_f22.group(7)}"
+                d["cgst_diff"] = f"(-){m_f22.group(8)}"
+                d["sgst_part"] = m_f22.group(9).strip()
+                d["sgst_expected"] = f"(-){m_f22.group(10)}"
+                d["sgst_modified"] = f"(-){m_f22.group(11)}"
+                d["sgst_diff"] = f"(-){m_f22.group(12)}"
             else:
-                expected_value = "Calculated from line items"
-                actual_value = "Mismatch or overridden"
+                # Fallback format: parse from description or use voucher columns
+                m_f22b = re.search(
+                    r"computed CGST ₹([0-9.]+) from line items but ₹([0-9.]+) recorded.*Difference: ₹([0-9.]+)", desc)
+                if m_f22b:
+                    c_cmp  = float(m_f22b.group(1))
+                    c_rec  = float(m_f22b.group(2))
+                    c_diff = float(m_f22b.group(3))
+                else:
+                    # Last resort: read directly from vouchers table columns
+                    conn2 = get_db()
+                    vrow = conn2.execute(
+                        "SELECT cgst_recorded, cgst_computed, total_invoice_amount "
+                        "FROM vouchers WHERE id=?", [d["voucher_id"]]).fetchone()
+                    conn2.close()
+                    c_rec  = abs(vrow["cgst_recorded"]) if vrow else 0.0
+                    c_cmp  = abs(vrow["cgst_computed"])  if vrow else 0.0
+                    c_diff = abs(c_rec - c_cmp)
+
+                total_computed = round(c_cmp * 2, 2)   # CGST + SGST
+                total_recorded = round(c_rec * 2, 2)
+                total_diff     = round(c_diff * 2, 2)
+
+                # taxable_amount: read from vouchers table
+                conn3 = get_db()
+                vrow2 = conn3.execute(
+                    "SELECT total_invoice_amount FROM vouchers WHERE id=?",
+                    [d["voucher_id"]]).fetchone()
+                conn3.close()
+                taxable = abs(vrow2["total_invoice_amount"]) if vrow2 else 0.0
+
+                def fmt(v):
+                    return f"(-){v:.2f}"
+
+                expected_value = f"₹{total_computed:.2f}"
+                actual_value   = f"₹{total_recorded:.2f}"
+                d["expected_tax"]  = fmt(total_computed)
+                d["taxable_amount"] = fmt(taxable)
+                d["modified_tax"]  = fmt(total_recorded)
+                d["diff_tax"]      = fmt(total_diff)
+                d["cgst_part"]     = "CGST @ 9 %"
+                d["cgst_expected"] = fmt(c_cmp)
+                d["cgst_modified"] = fmt(c_rec)
+                d["cgst_diff"]     = fmt(c_diff)
+                d["sgst_part"]     = "SGST/UTGST @ 9 %"
+                d["sgst_expected"] = fmt(c_cmp)
+                d["sgst_modified"] = fmt(c_rec)
+                d["sgst_diff"]     = fmt(c_diff)
         elif fc == "F-23":
             field_name = "gst_rate"
             expected_value = "Configured GST rate (e.g. 18%)"
