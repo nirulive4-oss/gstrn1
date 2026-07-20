@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GSTR-1 Exception Report — Trofeo Solution</title>
+<style>
+  :root{
+    --navy:#1B3A6B; --navy-2:#26508f; --gold:#D4A017; --bg:#eef2f7;
+    --surface:#ffffff; --line:#dbe3ee; --text:#16243a; --muted:#5e708a;
+    --error:#c0392b; --error-bg:#fdecea;
+    --radius:10px; --shadow:0 1px 3px rgba(20,40,80,.08),0 8px 24px rgba(20,40,80,.06);
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+       background:var(--bg);color:var(--text)}
+  header{background:linear-gradient(100deg,var(--navy),var(--navy-2));color:#fff;
+         padding:18px 28px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+  header .brand{font-weight:700;font-size:18px;letter-spacing:.2px}
+  header .brand b{color:var(--gold)}
+  header .sub{color:#c9d6ea;font-size:13px}
+  .controls{margin-left:auto;display:flex;gap:10px;align-items:center}
+  select{font:inherit;padding:8px 12px;border-radius:8px;border:1px solid rgba(255,255,255,.25);
+         background:rgba(255,255,255,.12);color:#fff;min-width:160px}
+  select option{color:#16243a}
+  main{max-width:1080px;margin:26px auto;padding:0 20px}
+  .summary{display:flex;gap:14px;flex-wrap:wrap;margin-bottom:22px}
+  .kpi{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);
+       padding:16px 20px;box-shadow:var(--shadow);min-width:170px}
+  .kpi .n{font-size:28px;font-weight:700;color:var(--navy);line-height:1}
+  .kpi .l{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.6px;margin-top:6px}
+  h2{font-size:13px;text-transform:uppercase;letter-spacing:1px;color:var(--muted);
+     margin:0 0 12px 2px;font-weight:700}
+  .bucket{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);
+          margin-bottom:12px;box-shadow:var(--shadow);overflow:hidden}
+  .bucket-head{display:flex;align-items:center;gap:14px;padding:16px 18px;cursor:pointer;
+               user-select:none}
+  .bucket-head:hover{background:#f7f9fc}
+  .rank{width:30px;height:30px;flex:none;border-radius:50%;background:var(--navy);color:#fff;
+        display:grid;place-items:center;font-weight:700;font-size:14px}
+  .bucket-title{font-weight:600;flex:1}
+  .count{background:var(--error-bg);color:var(--error);font-weight:700;border-radius:20px;
+         padding:4px 14px;font-size:14px;white-space:nowrap}
+  .exp{font-size:12px;font-weight:600;color:var(--navy);text-decoration:none;border:1px solid var(--line);
+       border-radius:7px;padding:4px 10px;white-space:nowrap;background:#fff;transition:.15s}
+  .exp:hover{background:var(--navy);color:#fff;border-color:var(--navy)}
+  .chev{color:var(--muted);transition:transform .15s ease}
+  .bucket.open .chev{transform:rotate(90deg)}
+  .vouchers{display:none;border-top:1px solid var(--line);max-height:360px;overflow:auto}
+  .bucket.open .vouchers{display:block}
+  table{width:100%;border-collapse:collapse;font-size:13.5px}
+  th,td{text-align:left;padding:9px 18px;border-bottom:1px solid #eef2f7}
+  th{position:sticky;top:0;background:#f4f7fb;color:var(--muted);font-size:11px;
+     text-transform:uppercase;letter-spacing:.5px}
+  td.amt{text-align:right;font-variant-numeric:tabular-nums}
+  .empty,.loading{text-align:center;color:var(--muted);padding:60px 0}
+  .clean{text-align:center;padding:50px 0;color:#1e7e45;font-weight:600}
+  .foot{color:var(--muted);font-size:12px;margin:26px 2px;line-height:1.6}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <div class="brand"><b>GST</b>&nbsp;Trofeo Solution · GSTR‑1 Exception Report</div>
+    <div class="sub">Errors in Tally's priority order — only buckets with issues are shown</div>
+  </div>
+  <div class="controls">
+    <select id="company" aria-label="Company"></select>
+    <select id="month" aria-label="Month"></select>
+  </div>
+</header>
+
+<main>
+  <div class="summary" id="summary"></div>
+  <h2>Transactions with Incomplete / Mismatch in Information</h2>
+  <div id="list"><div class="loading">Loading…</div></div>
+  <p class="foot">
+    Buckets follow Tally's GSTR‑1 “Uncertain Transactions” order. Counts 1–5 can overlap
+    (a voucher appears in every issue it has); “Tax mismatch” is the residual — only
+    vouchers whose tax is computable. Computed directly from the imported DayBook.
+  </p>
+</main>
+
+<script>
+const $ = s => document.querySelector(s);
+const money = n => '₹' + (Number(n)||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
+const fmtDate = d => { if(!d) return ''; const [y,m,da]=d.split('-'); const M=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  return `${da}-${M[(+m)-1]}-${y.slice(2)}`; };
+
+async function jget(u){ const r = await fetch(u); return (await r.json()).data; }
+
+const _urlParams = new URLSearchParams(location.search);
+
+async function init(){
+  const companies = await jget('/api/companies');
+  const csel = $('#company');
+  csel.innerHTML = companies.map(c=>`<option value="${encodeURIComponent(c.company_id)}">${c.company_name}</option>`).join('');
+  const wantC = _urlParams.get('company');            // opened from the dashboard
+  if(wantC){ const v = encodeURIComponent(wantC); if([...csel.options].some(o=>o.value===v)) csel.value = v; }
+  csel.onchange = loadMonths;
+  $('#month').onchange = loadReport;
+  await loadMonths();
+}
+
+async function loadMonths(){
+  const company = decodeURIComponent($('#company').value);
+  const periods = await jget('/api/periods?company='+encodeURIComponent(company));
+  const msel = $('#month');
+  msel.innerHTML = periods.map(p=>`<option value="${p.period}">${p.label}</option>`).join('');
+  const wantM = _urlParams.get('month');              // apply once, then let the selector drive
+  if(wantM && [...msel.options].some(o=>o.value===wantM)) msel.value = wantM;
+  _urlParams.delete('month');
+  await loadReport();
+}
+
+async function loadReport(){
+  const company = decodeURIComponent($('#company').value);
+  const month = $('#month').value;
+  $('#list').innerHTML = '<div class="loading">Loading…</div>';
+  const d = await jget(`/api/tally-report?company=${encodeURIComponent(company)}&month=${month}`);
+  $('#summary').innerHTML = `
+    <div class="kpi"><div class="n">${d.vouchers_with_errors.toLocaleString('en-IN')}</div><div class="l">Vouchers with errors</div></div>
+    <div class="kpi"><div class="n">${d.buckets.length}</div><div class="l">Error buckets</div></div>
+    <div class="kpi"><div class="n">${d.total_vouchers.toLocaleString('en-IN')}</div><div class="l">Total vouchers</div></div>`;
+  if(!d.buckets.length){ $('#list').innerHTML = '<div class="clean">✓ No exceptions — all transactions are clean for this period.</div>'; return; }
+  $('#list').innerHTML = d.buckets.map(b=>`
+    <section class="bucket" data-no="${b.no}">
+      <div class="bucket-head" onclick="this.parentElement.classList.toggle('open')">
+        <span class="rank">${b.no}</span>
+        <span class="bucket-title">${b.name}</span>
+        <span class="count">${b.count.toLocaleString('en-IN')}</span>
+        <a class="exp" href="/api/export?company=${encodeURIComponent(company)}&month=${month}&bucket=${b.no}"
+           onclick="event.stopPropagation()" title="Export this list to CSV (like Tally)">⬇ Export</a>
+        <span class="chev">▶</span>
+      </div>
+      <div class="vouchers">
+        <table>
+          <thead><tr><th>Voucher No.</th><th>Date</th><th>Party</th><th class="amt">Invoice Amount</th></tr></thead>
+          <tbody>${b.vouchers.map(v=>`<tr>
+            <td>${v.voucher_number||''}</td><td>${fmtDate(v.voucher_date)}</td>
+            <td>${(v.party_name||'').replace(/</g,'&lt;')}</td>
+            <td class="amt">${money(v.total_invoice_amount)}</td></tr>`).join('')}</tbody>
+        </table>
+      </div>
+    </section>`).join('');
+}
+
+init().catch(e=>{ $('#list').innerHTML = '<div class="empty">Failed to load: '+e+'</div>'; });
+</script>
+</body>
+</html>

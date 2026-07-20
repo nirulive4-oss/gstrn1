@@ -1,0 +1,20 @@
+{
+  "calc_files": [
+    "C:/Program Files/TallyPrimeEditLog 6/apr_srg_sp_sales.xml",
+    "C:/Program Files/TallyPrimeEditLog 6/apr_srg_sp_cr.xml",
+    "C:/Program Files/TallyPrimeEditLog 6/apr_srg_pd_cr.xml",
+    "C:/Program Files/TallyPrimeEditLog 6/apr_srg_pd_sales.xml",
+    "C:/Program Files/TallyPrimeEditLog 6/apr_srg_apparels_cr.xml",
+    "C:/Program Files/TallyPrimeEditLog 6/apr_srg_apparels_sales.xml"
+  ],
+  "month": "",
+  "port": "5050",
+  "round_off_limit": "1",
+  "ledger_master": "C:/Program Files/TallyPrimeEditLog 6/srg_sd_masters.xml",
+  "xml": "C:/Program Files/TallyPrimeEditLog 6/apr_srg_sp_sales.xml",
+  "ledger_masters": [
+    "C:/Program Files/TallyPrimeEditLog 6/srg_sd_masters.xml",
+    "C:/Program Files/TallyPrimeEditLog 6/srg_pd_masters.xml",
+    "C:/Program Files/TallyPrimeEditLog 6/srg_apparels_masters.xml"
+  ]
+}

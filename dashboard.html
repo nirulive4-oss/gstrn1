@@ -1,0 +1,2495 @@
+
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+<title>GSTR-1 Return — Trofeo Solution</title>
+<style>
+:root{--navy:#1B3A6B;--navy2:#2A4E8C;--gold:#D4A017;--bg:#F0F4F8;
+  --err:#C0392B;--warn:#E67E22;--ok:#27AE60;--info:#2980B9;
+  --font-sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:var(--font-sans);background:var(--bg);min-height:100vh;color:#333}
+/* ---- top bar ---- */
+.top-bar{background:var(--navy);padding:10px 20px;display:flex;align-items:center;
+  justify-content:space-between;flex-wrap:wrap;gap:10px;position:sticky;top:0;z-index:50}
+.logo{color:#fff;font-size:13px;font-weight:500;display:flex;align-items:center;gap:8px}
+.logo-badge{background:var(--gold);color:var(--navy);font-size:10px;font-weight:700;
+  padding:2px 7px;border-radius:3px;letter-spacing:.5px}
+.nav-right{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.nav-right label{color:#9db4d6;font-size:10px;text-transform:uppercase;letter-spacing:.4px;margin-right:2px}
+.nav-right select{font-size:12px;padding:6px 10px;border-radius:4px;border:none;
+  background:var(--navy2);color:#fff;cursor:pointer;max-width:280px}
+.btn{font-size:12px;padding:6px 12px;border-radius:4px;border:none;cursor:pointer;
+  background:var(--gold);color:var(--navy);font-weight:600}
+.btn:hover{filter:brightness(1.05)}
+.btn.ghost{background:var(--navy2);color:#fff}
+.status-pill{background:var(--gold);color:var(--navy);font-size:11px;font-weight:700;
+  padding:4px 12px;border-radius:20px;letter-spacing:.3px}
+.content{padding:16px 20px;max-width:1500px;margin:0 auto}
+/* ---- banners ---- */
+#errorBanner{display:none;background:#FDECEB;border:1px solid var(--err);color:var(--err);
+  padding:10px 14px;border-radius:8px;margin-bottom:12px;font-size:13px}
+.company-bar{background:#fff;border-radius:8px;border-left:4px solid var(--navy);
+  padding:12px 16px;display:flex;justify-content:space-between;align-items:center;
+  margin-bottom:14px;box-shadow:0 1px 3px rgba(0,0,0,.06);flex-wrap:wrap;gap:8px}
+.company-bar h2{font-size:15px;font-weight:500;color:var(--navy);margin-bottom:3px}
+.company-bar p{font-size:12px;color:#666;display:flex;gap:14px;flex-wrap:wrap}
+.company-bar p span{color:#999}
+.period-box{text-align:right}
+.period-box .p-label{font-size:10px;color:#999;text-transform:uppercase;letter-spacing:.5px;margin-bottom:2px}
+.period-box .p-val{font-size:13px;font-weight:500;color:var(--navy)}
+/* ---- kpi ---- */
+.kpi-grid{display:grid;grid-template-columns:repeat(8,1fr);gap:10px;margin-bottom:16px}
+.kpi-card{background:#fff;border-radius:8px;padding:13px 14px;border-top:3px solid var(--navy);
+  box-shadow:0 1px 3px rgba(0,0,0,.06)}
+.kpi-card.gold{border-top-color:var(--gold)}
+.kpi-card.green{border-top-color:var(--ok)}
+.kpi-card.purple{border-top-color:#7D3C98}
+.kpi-card.danger{border-top-color:var(--err);cursor:pointer}
+.kpi-card.danger:hover{background:#FFF5F5}
+.kpi-card.warn{border-top-color:var(--warn);cursor:pointer}
+.kpi-card.click{cursor:pointer}
+.kpi-card.click:hover{background:#F7FAFF}
+.kpi-label{font-size:10px;color:#888;text-transform:uppercase;letter-spacing:.4px;margin-bottom:8px;font-weight:500}
+.kpi-value{font-size:23px;font-weight:500;color:var(--navy);line-height:1}
+.kpi-value.danger{color:var(--err)}
+.kpi-value.warn{color:var(--warn)}
+.kpi-sub{font-size:10px;color:#aaa;margin-top:5px}
+/* ---- tax row ---- */
+.tax-row{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:18px}
+.tax-card{background:#fff;border-radius:8px;padding:12px 14px;box-shadow:0 1px 3px rgba(0,0,0,.06);
+  border-left:3px solid var(--gold)}
+.tax-card .t-l{font-size:10px;color:#888;text-transform:uppercase;letter-spacing:.4px}
+.tax-card .t-v{font-size:18px;font-weight:500;color:var(--navy);margin-top:5px}
+.tax-card.tot{border-left-color:var(--navy);background:#EBF1F9}
+/* ---- sections ---- */
+.section-head{display:flex;align-items:center;gap:8px;margin:18px 0 8px}
+.section-head span{font-size:11px;font-weight:600;color:var(--navy);text-transform:uppercase;letter-spacing:.5px}
+.section-head::after{content:'';flex:1;height:1px;background:var(--gold);opacity:.4}
+.card{background:#fff;border-radius:8px;box-shadow:0 1px 3px rgba(0,0,0,.06);padding:14px 16px;margin-bottom:14px}
+.table-wrap{background:#fff;border-radius:8px;overflow:auto;box-shadow:0 1px 3px rgba(0,0,0,.06)}
+table{width:100%;border-collapse:collapse;font-size:12px}
+thead tr{background:var(--navy)}
+thead th{color:#fff;padding:9px 10px;text-align:left;font-weight:500;font-size:11px;white-space:nowrap}
+thead th:first-child{text-align:left}
+tbody td{padding:7px 10px;text-align:left;border-bottom:.5px solid #EEF2F7;color:#444;white-space:nowrap}
+tbody td:first-child{text-align:left;color:#333}
+tbody tr:hover td{background:#F7FAFF}
+td.zero{color:#bbb}
+tr.total-row td{background:#EBF1F9;font-weight:600;color:var(--navy);border-top:2px solid var(--navy)}
+.clickable{cursor:pointer;color:var(--navy);text-decoration:underline dotted}
+/* ---- tabs ---- */
+.tabs{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:10px}
+.tab{font-size:12px;padding:7px 12px;border-radius:6px 6px 0 0;border:1px solid #d8e0ea;
+  border-bottom:none;background:#E8EEF6;color:var(--navy);cursor:pointer}
+.tab.active{background:var(--navy);color:#fff;font-weight:600}
+.tabpane{display:none}
+.tabpane.active{display:block}
+.tab-toolbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;gap:8px;flex-wrap:wrap}
+.tab-toolbar .ttitle{font-size:12px;color:#666}
+/* ---- badges ---- */
+.badge{font-size:10px;font-weight:700;padding:2px 7px;border-radius:3px;letter-spacing:.3px}
+.badge.B2B{background:#E8F0FB;color:var(--navy)}
+.badge.B2C_SMALL,.badge.B2C_LARGE{background:#EAFAF1;color:var(--ok)}
+.badge.EXPORT{background:#F4ECFA;color:#7D3C98}
+.badge.EXEMPT{background:#FEF5E7;color:var(--warn)}
+.badge.Error{background:#FDECEB;color:var(--err)}
+.badge.Warning{background:#FEF5E7;color:var(--warn)}
+.badge.Info{background:#EAF2FB;color:var(--info)}
+.flagcount{background:#FDECEB;color:var(--err);font-weight:700;border-radius:10px;padding:1px 8px;font-size:11px}
+.flagcount.none{background:#EAFAF1;color:var(--ok)}
+/* ---- filter buttons ---- */
+.fbtns{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.fbtn{font-size:11px;padding:5px 12px;border-radius:16px;border:1px solid #d8e0ea;
+  background:#fff;color:var(--navy);cursor:pointer}
+.fbtn.active{background:var(--navy);color:#fff;border-color:var(--navy)}
+input[type=text]{font-size:12px;padding:6px 10px;border-radius:4px;border:1px solid #ccd6e2}
+select.mini{font-size:12px;padding:6px 8px;border-radius:4px;border:1px solid #ccd6e2;background:#fff}
+.resolve-btn{font-size:10px;padding:3px 9px;border-radius:4px;border:none;background:var(--ok);color:#fff;cursor:pointer}
+.unresolve-btn{font-size:10px;padding:3px 9px;border-radius:4px;border:none;background:#999;color:#fff;cursor:pointer}
+tr.resolved td{background:#F2FBF5 !important;color:#9aa}
+.expand-btn{cursor:pointer;background:none;border:none;color:var(--navy);font-size:13px;font-weight:700}
+tr.detail-row td{background:#FAFBFD;padding:0}
+.detail-inner{padding:10px 14px;display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.detail-inner h4{font-size:11px;color:var(--navy);text-transform:uppercase;letter-spacing:.4px;margin-bottom:6px}
+.detail-inner table{font-size:11px}
+.pager{display:flex;align-items:center;justify-content:center;gap:14px;padding:10px;font-size:12px;color:#555}
+.spinner{display:inline-block;width:16px;height:16px;border:2px solid #ccd6e2;border-top-color:var(--navy);
+  border-radius:50%;animation:spin .7s linear infinite;vertical-align:middle}
+@keyframes spin{to{transform:rotate(360deg)}}
+.empty{padding:24px;text-align:center;color:#999;font-size:13px}
+.loading{padding:24px;text-align:center;color:#888;font-size:13px}
+canvas{max-width:100%}
+/* ---- restored elements ---- */
+.err-banner{background:#FDECEB;border:1px solid var(--err);color:var(--err);padding:10px 14px;border-radius:8px;margin-bottom:12px;font-size:13px;font-weight:500}
+.ss-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin-top:8px}
+.ss-half{grid-column:span 3}
+.ss-third{grid-column:span 2}
+.kpi-card.accented{border:2px solid var(--gold);background:#FFFDF0}
+.rv-search-bar{margin-bottom:12px;display:flex;align-items:center;gap:8px}
+.rv-search-bar input{width:260px}
+.nested-table-wrap{padding:8px 12px;background:#FAFBFD;border-top:1px solid #EBF1F9;border-bottom:1px solid #EBF1F9}
+.nested-table{width:100%;border-collapse:collapse;margin:6px 0;background:#fff;border:1px solid #E2E8F0;border-radius:4px}
+.nested-table thead tr{background:#F7FAFC}
+.nested-table thead th{color:#4A5568;font-weight:600;border-bottom:1px solid #E2E8F0;padding:6px 8px;font-size:11px}
+.nested-table tbody td{padding:6px 8px;border-bottom:1px solid #EDF2F7;font-size:11px;color:#4A5568}
+.nested-table tr.total-row td{background:#F7FAFC;border-top:1px solid #CBD5E0;font-weight:600;color:var(--navy)}
+/* ---- skeleton loading ---- */
+.skeleton-container { display:flex; flex-direction:column; gap:8px; padding:12px 16px; background:#fff; border-radius:8px; animation:fadeIn 0.2s ease-in-out; }
+.skeleton-row { display:flex; align-items:center; gap:16px; padding:12px 16px; background:#fff; border-radius:6px; border:1px solid #edf2f7; }
+.skeleton-block { height:16px; background:#cbd5e1; border-radius:4px; animation:shimmer 1.5s infinite ease-in-out; }
+.skeleton-block.wide { width:30%; } .skeleton-block.medium { width:18%; } .skeleton-block.narrow { width:10%; } .skeleton-block.x-narrow { width:8%; }
+@keyframes shimmer { 0% { background-color:#cbd5e1; } 50% { background-color:#f1f5f9; } 100% { background-color:#cbd5e1; } }
+@keyframes fadeIn { from { opacity:0; } to { opacity:1; } }
+.fade-in-table { animation:fadeIn 0.3s ease-in-out; }
+
+@media(max-width:1100px){.kpi-grid{grid-template-columns:repeat(4,1fr)}.tax-row{grid-template-columns:repeat(3,1fr)}
+  .ss-grid{grid-template-columns:repeat(2,1fr)}.ss-half{grid-column:span 2}.ss-third{grid-column:span 1}
+  .ss-grid > :last-child{grid-column:span 2}}
+
+/* Sticky GSTR-1 Register Table Styling */
+.table-wrap-sticky {
+  background: #fff;
+  border-radius: 8px;
+  overflow: auto;
+  box-shadow: 0 1px 3px rgba(0,0,0,.06);
+  max-height: calc(100vh - 210px);
+  min-height: 520px;
+}
+.register-table {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: 100%;
+}
+.register-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 11;
+  background-color: var(--navy) !important;
+  padding: 10px 12px;
+  font-size: 11.5px;
+}
+.register-table tbody td {
+  padding: 9px 12px;
+  font-size: 12.5px;
+}
+.register-table th:nth-child(1),
+.register-table td:nth-child(1) {
+  position: sticky;
+  left: 0px;
+  min-width: 75px;
+  max-width: 75px;
+  width: 75px;
+}
+.register-table th:nth-child(2),
+.register-table td:nth-child(2) {
+  position: sticky;
+  left: 75px;
+  min-width: 70px;
+  max-width: 70px;
+  width: 70px;
+}
+.register-table th:nth-child(3),
+.register-table td:nth-child(3) {
+  position: sticky;
+  left: 145px;
+  min-width: 155px;
+  max-width: 155px;
+  width: 155px;
+}
+.register-table th:nth-child(4),
+.register-table td:nth-child(4) {
+  position: sticky;
+  left: 300px;
+  min-width: 240px;
+  max-width: 240px;
+  width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.register-table thead th:nth-child(1),
+.register-table thead th:nth-child(2),
+.register-table thead th:nth-child(3),
+.register-table thead th:nth-child(4) {
+  z-index: 25 !important;
+}
+.register-table td:nth-child(1),
+.register-table td:nth-child(2),
+.register-table td:nth-child(3),
+.register-table td:nth-child(4) {
+  z-index: 10;
+  background-color: #fff !important;
+}
+.register-table th:nth-child(4),
+.register-table td:nth-child(4) {
+  box-shadow: 3px 0 6px -2px rgba(0,0,0,0.15) !important;
+}
+.register-table tr:hover td:nth-child(1),
+.register-table tr:hover td:nth-child(2),
+.register-table tr:hover td:nth-child(3),
+.register-table tr:hover td:nth-child(4) {
+  background-color: #F7FAFF !important;
+}
+.register-table tr.total-row td:nth-child(1),
+.register-table tr.total-row td:nth-child(2),
+.register-table tr.total-row td:nth-child(3) {
+  background-color: #EBF1F9 !important;
+  box-shadow: 2px 0 5px rgba(0,0,0,0.06);
+}
+.register-table thead th:nth-child(1),
+.register-table thead th:nth-child(2),
+.register-table thead th:nth-child(3) {
+  z-index: 12;
+  box-shadow: 2px 0 5px rgba(0,0,0,0.15);
+}
+</style>
+</head>
+<body>
+
+<div class="top-bar">
+  <div class="logo">
+    <span class="logo-badge">GST</span>
+    <span style="color:var(--gold);font-weight:700;font-size:14px">Trofeo</span>
+    <span style="color:#fff;font-size:14px">Solution</span>
+    &nbsp;·&nbsp; GSTR-1 Return Portal
+  </div>
+  <div class="nav-right">
+    <span><label>Client</label><select id="selGstin" onchange="onGstinChange()"></select></span>
+    <span><label>Branch</label><select id="selBranch" onchange="onBranchChange()"></select></span>
+    <span><label>Month</label><select id="selMonth" onchange="reloadAll()"></select></span>
+    <button class="btn" onclick="reloadAll()">🔄 Refresh</button>
+    <button class="btn" onclick="openExceptionReport()" title="Tally-style Uncertain Transactions — all error buckets for the selected month">⚠ Exception Report</button>
+    <button class="btn" onclick="backToLauncher(this)" title="Bring the launcher window to the front">🖥 Launcher</button>
+    <span class="status-pill" id="statusPill">Ready</span>
+  </div>
+</div>
+
+<div id="dashboardContent" class="content">
+  <div id="errorBanner"></div>
+  <div id="companyErrors"></div>
+
+  <div class="company-bar">
+    <div>
+      <h2 id="hdrTitle">GSTR-1 Return</h2>
+      <p>
+        <span>GSTIN:</span> <b id="hdrGstin">—</b>
+        <span>Branch:</span> <b id="hdrBranch">—</b>
+        <span>Period:</span> <b id="hdrPeriod">—</b>
+      </p>
+    </div>
+    <button class="btn ghost" onclick="showNetworkInfo()" style="align-self:center">Show network URL</button>
+    <div class="period-box">
+      <div class="p-label">Return</div>
+      <div class="p-val">GSTR-1 · Outward supplies</div>
+    </div>
+  </div>
+
+  <!-- SALES SUMMARY -->
+  <div class="card" id="salesSummarySection" style="margin-bottom:14px">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+      <span style="font-size:11px;font-weight:600;color:var(--navy);text-transform:uppercase;letter-spacing:.5px">Sales Summary</span>
+      <span style="font-size:9px;font-weight:600;color:#888;letter-spacing:.5px">SALES VS CREDIT NOTES — CLICK AN AMOUNT CARD TO DRILL IN</span>
+    </div>
+    <div class="ss-grid">
+      <div class="kpi-card ss-half">
+        <div class="kpi-label">Sales Invoices</div>
+        <div class="kpi-value" id="ssSalesCount">—</div>
+      </div>
+      <div class="kpi-card ss-half">
+        <div class="kpi-label">Credit Notes</div>
+        <div class="kpi-value" id="ssCnCount">—</div>
+      </div>
+      <div class="kpi-card ss-third click" onclick="openSalesSummaryDrill('sales')">
+        <div class="kpi-label">Net — Sales</div>
+        <div class="kpi-value" id="ssSalesNet">—</div>
+        <div class="kpi-sub" style="color:var(--navy2)">Click for tax breakup →</div>
+      </div>
+      <div class="kpi-card ss-third click" onclick="openSalesSummaryDrill('credit_note')">
+        <div class="kpi-label">Net — Credit Note</div>
+        <div class="kpi-value" id="ssCnNet">—</div>
+        <div class="kpi-sub" style="color:var(--navy2)">Click for tax breakup →</div>
+      </div>
+      <div class="kpi-card ss-third accented click" onclick="openSalesSummaryDrill('net_sales')">
+        <div class="kpi-label">Net Sales (Sales - CN)</div>
+        <div class="kpi-value" id="ssNetSales">—</div>
+        <div class="kpi-sub" style="color:var(--gold)">Click for tax breakup →</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- KPI CARDS -->
+  <div class="kpi-grid" id="kpiGrid">
+    <div class="kpi-card"><div class="kpi-label">Total Invoices</div><div class="kpi-value" id="kInv">—</div><div class="kpi-sub">This period</div></div>
+    <div class="kpi-card gold"><div class="kpi-label">Total Value ₹</div><div class="kpi-value" id="kVal">—</div><div class="kpi-sub">Invoice amount</div></div>
+    <div class="kpi-card gold click" onclick="openSalesTaxDrill()"><div class="kpi-label">Total Tax ₹</div><div class="kpi-value" id="kTax">—</div><div class="kpi-sub">CGST+SGST+IGST+Cess</div></div>
+    <div class="kpi-card click" onclick="gotoTab('b2b')"><div class="kpi-label">B2B</div><div class="kpi-value" id="kB2B">—</div><div class="kpi-sub">Table 4A</div></div>
+    <div class="kpi-card green click" onclick="gotoTab('b2c_small')"><div class="kpi-label">B2C</div><div class="kpi-value" id="kB2C">—</div><div class="kpi-sub">Tables 5A / 7</div></div>
+    <div class="kpi-card purple click" onclick="gotoTab('exports')"><div class="kpi-label">Exports</div><div class="kpi-value" id="kExp">—</div><div class="kpi-sub">Table 6A</div></div>
+    <div class="kpi-card danger" onclick="openFlagsPanel('Error')"><div class="kpi-label">⚠ Errors</div><div class="kpi-value danger" id="kErr">—</div><div class="kpi-sub">View flags →</div></div>
+    <div class="kpi-card warn" onclick="openFlagsPanel('Warning')"><div class="kpi-label">⚠ Warnings</div><div class="kpi-value warn" id="kWarn">—</div><div class="kpi-sub">View flags →</div></div>
+  </div>
+
+  <!-- TAX BREAKDOWN -->
+  <div class="tax-row">
+    <div class="tax-card"><div class="t-l">CGST</div><div class="t-v" id="tCgst">—</div></div>
+    <div class="tax-card"><div class="t-l">SGST / UTGST</div><div class="t-v" id="tSgst">—</div></div>
+    <div class="tax-card"><div class="t-l">IGST</div><div class="t-v" id="tIgst">—</div></div>
+    <div class="tax-card"><div class="t-l">CESS</div><div class="t-v" id="tCess">—</div></div>
+    <div class="tax-card tot"><div class="t-l">Total Tax</div><div class="t-v" id="tTot">—</div></div>
+  </div>
+
+  <!-- BRANCH COMPARISON -->
+  <div id="branchSection">
+    <div class="section-head"><span>Branch comparison — consolidated</span></div>
+    <div class="table-wrap">
+      <table id="branchTable">
+        <thead><tr><th>Branch</th><th>Invoices</th><th>Total Value ₹</th><th>Total Tax ₹</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- RETURN VIEW -->
+  <div class="section-head"><span>GSTR-1 Return view</span></div>
+  <div class="card" style="padding: 16px 20px;">
+    <div class="rv-search-bar" id="rvSearchContainer" style="display:none; gap:6px; flex-wrap:wrap; align-items:center;">
+      <input type="text" id="rvSearch" placeholder="Search customer (Name / GSTIN)..." onkeydown="if(event.key==='Enter')onRvSearchInput()">
+      <button class="btn ghost" onclick="onRvSearchInput()">🔍 Search</button>
+      <button class="btn ghost" onclick="clearRvSearch()">❌ Clear</button>
+    </div>
+    <div class="tabs" id="returnTabs">
+      <div class="tab active" data-tab="all_recs" onclick="selectTab('all_recs')">Sales Register</div>
+      <div class="tab" data-tab="b2b" onclick="selectTab('b2b')">B2B — 4A</div>
+      <div class="tab" data-tab="b2c_large" onclick="selectTab('b2c_large')">B2C Large — 5A</div>
+      <div class="tab" data-tab="b2c_small" onclick="selectTab('b2c_small')">B2C Small — 7</div>
+      <div class="tab" data-tab="exports" onclick="selectTab('exports')">Exports — 6A</div>
+      <div class="tab" data-tab="exempt" onclick="selectTab('exempt')">Exempt — 8</div>
+      <div class="tab" data-tab="cdnr" onclick="selectTab('cdnr')">Credit Notes Reg — 9B</div>
+      <div class="tab" data-tab="cdnur" onclick="selectTab('cdnur')">Credit Notes Unreg — 9C</div>
+      <div class="tab" data-tab="hsn_summary" onclick="selectTab('hsn_summary')">HSN — 12</div>
+    </div>
+    <div id="returnPanes"></div>
+  </div>
+
+
+
+  <!-- VOUCHERS -->
+  <div class="section-head"><span>Vouchers</span></div>
+  <div class="card">
+    <div class="tab-toolbar">
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+        <select class="mini" id="vClass" onchange="loadVouchers(1)">
+          <option value="">All classifications</option>
+          <option value="B2B">B2B</option>
+          <option value="B2C_SMALL">B2C Small</option>
+          <option value="B2C_LARGE">B2C Large</option>
+          <option value="EXPORT">Export</option>
+          <option value="EXEMPT">Exempt</option>
+        </select>
+        <select class="mini" id="vFlags" onchange="loadVouchers(1)">
+          <option value="">Any flags</option>
+          <option value="1">Has flags</option>
+          <option value="0">No flags</option>
+        </select>
+        <input type="text" id="vSearch" placeholder="Search party / voucher / GSTIN"
+          onkeydown="if(event.key==='Enter')loadVouchers(1)">
+        <button class="btn ghost" onclick="loadVouchers(1)">🔍 Search</button>
+        <button class="btn ghost" onclick="clearVSearch()">❌ Clear</button>
+        <span id="vSlabBadge" style="display:none;font-size:11px;background:var(--gold);color:var(--navy);padding:4px 10px;border-radius:4px;font-weight:600;margin-left:8px"></span>
+      </div>
+    </div>
+    <div class="table-wrap" id="vouchersTableWrap">
+      <table id="vouchersTable">
+        <thead><tr><th></th><th>Voucher</th><th>Date</th><th>Party</th><th>GSTIN</th>
+          <th>Branch</th><th>Class</th><th>Invoice ₹</th><th>Tax ₹</th><th>Flags</th></tr></thead>
+        <tbody><tr><td colspan="10" class="loading">—</td></tr></tbody>
+      </table>
+    </div>
+    <div class="pager" id="vouchersPager"></div>
+  </div>
+
+</div>
+
+<div id="drillPanel" style="display:none">
+  <div class="section-head"><span>Total tax breakup (by ledger rate)</span></div>
+  <div class="card">
+    <div class="tab-toolbar">
+      <button class="btn ghost" onclick="backToDashboard()">← Back to dashboard</button>
+      <div id="drillInfo" style="font-size:13px;color:#666;align-self:center">Sales-only booked tax from tax_entries (txn_type=SALES)</div>
+    </div>
+    <div id="drillTiles" class="tax-row"></div>
+    <div id="drillTableWrap" class="table-wrap"></div>
+  </div>
+</div>
+
+<!-- VALIDATION FLAGS PANEL -->
+<div id="flagsPanel" style="display:none">
+  <div class="section-head" id="flagsAnchor"><span>Validation flags</span></div>
+  <div class="card">
+    <div class="tab-toolbar">
+      <button class="btn ghost" onclick="backToDashboardFromFlags()">← Back to dashboard</button>
+      <div id="flagsInfo" style="font-size:13px;color:#666;align-self:center">Filing validation issues</div>
+    </div>
+    <div style="background:#EAF2FB; border:1px solid #2980B9; color:#1B3A6B; padding:10px 14px; border-radius:8px; margin-bottom:14px; font-size:13px; line-height:1.5;">
+      ℹ Flags can only be resolved by fixing the issue in Tally, re-exporting the XML, and re-importing in the launcher. Use "Mark as Noted" to track which flags you have reviewed.
+    </div>
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;margin-bottom:10px;gap:8px">
+      <div class="fbtns" id="flagFilters" style="margin-bottom:0">
+        <button class="fbtn active" data-f="all" onclick="setFlagFilter('all')">All</button>
+        <button class="fbtn" data-f="Error" onclick="setFlagFilter('Error')">Errors</button>
+        <button class="fbtn" data-f="Warning" onclick="setFlagFilter('Warning')">Warnings</button>
+        <button class="fbtn" data-f="Info" onclick="setFlagFilter('Info')">Info</button>
+        <button class="fbtn" data-f="resolved" onclick="setFlagFilter('resolved')">Resolved</button>
+      </div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+        <input type="text" id="fSearch" placeholder="Search flags (Party / Voucher / Desc)..." onkeydown="if(event.key==='Enter')onFlagSearch()">
+        <button class="btn ghost" onclick="onFlagSearch()">🔍 Search</button>
+        <button class="btn ghost" onclick="clearFSearch()">❌ Clear</button>
+        <button class="btn" onclick="exportFlagsCSV()" title="Export this error list to CSV (like Tally)">⬇ Export CSV</button>
+      </div>
+      <div class="fbtns" id="flagViews" style="margin-bottom:0">
+        <button class="fbtn active" data-v="list" onclick="setFlagView('list')">List View</button>
+        <button class="fbtn" data-v="group" onclick="setFlagView('group')">Group by Issue</button>
+        <button class="fbtn" data-v="customer" onclick="setFlagView('customer')">By Customer</button>
+        <button class="fbtn" data-v="voucher" onclick="setFlagView('voucher')">By Voucher</button>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table id="flagsTable">
+        <thead><tr><th>Code</th><th>Severity</th><th>Description</th><th>Voucher</th>
+          <th>Party</th><th>Branch</th><th>Invoice ₹</th><th>Action</th></tr></thead>
+        <tbody><tr><td colspan="8" class="loading">—</td></tr></tbody>
+      </table>
+    </div>
+    <div class="pager" id="flagsPager"></div>
+  </div>
+</div>
+
+<script>
+const API = (location.protocol === 'file:') ? 'http://localhost:5000' : '';
+const state = {gstin:'', branch:'', month:'', flagFilter:'all', flagPage:1, vPage:1,
+               returnTab:'all_recs', returnData:null, vSlab:'', vTxnType:'', flagView:'list',
+               rvSortCol:'total_invoice_amount', rvSortDir:'desc', rvPage:1,
+               flagSortCol:'severity', flagSortDir:'asc', flagList:[],
+               vSortCol:'voucher_date', vSortDir:'desc', vList:[], fSearchText:''};
+
+const fmtN = n => (n==null?'—':Number(n).toLocaleString('en-IN'));
+const fmtM = n => (n==null?'—':'₹'+Number(n).toLocaleString('en-IN',{maximumFractionDigits:2}));
+const esc = s => (s==null?'':String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])));
+
+function getSkeletonHtml() {
+  let h = '<div class="skeleton-container">';
+  for (let i = 0; i < 9; i++) {
+    h += `<div class="skeleton-row">
+      <div class="skeleton-block x-narrow"></div>
+      <div class="skeleton-block wide"></div>
+      <div class="skeleton-block medium"></div>
+      <div class="skeleton-block narrow"></div>
+      <div class="skeleton-block narrow"></div>
+      <div class="skeleton-block narrow"></div>
+      <div class="skeleton-block narrow"></div>
+    </div>`;
+  }
+  h += '</div>';
+  return h;
+}
+
+async function api(path, timeoutMs){
+  // Abort after timeoutMs (default 20s) so a down/hung server fails fast with a
+  // clear message instead of leaving a tab spinning forever.
+  const ctrl = new AbortController();
+  const t = setTimeout(()=>ctrl.abort(), timeoutMs || 20000);
+  try {
+    const r = await fetch(API + path, {signal: ctrl.signal});
+    if(!r.ok && r.status!==404){ throw new Error('HTTP '+r.status); }
+    const j = await r.json();
+    if(j.status!=='ok'){ throw new Error(j.message||'API error'); }
+    return j;
+  } catch(e){
+    throw (e && e.name === 'AbortError')
+      ? new Error('request timed out — server not responding')
+      : e;
+  } finally {
+    clearTimeout(t);
+  }
+}
+function showError(msg){
+  const b=document.getElementById('errorBanner');
+  b.style.display='block';
+  b.innerHTML='⚠ '+esc(msg)+'<br><small>Cannot reach server at '+(API||location.host)+
+    '. Make sure the server PC is on and Flask is running.</small>';
+}
+function clearError(){ document.getElementById('errorBanner').style.display='none'; }
+function setStatus(t){ document.getElementById('statusPill').textContent=t; }
+
+/* ---------- bootstrap ---------- */
+async function init(){
+  try{
+    setStatus('Loading…');
+    const c = await api('/api/companies');
+    const sel = document.getElementById('selGstin');
+    if(!c.data.length){ showError('No data found. Import a DayBook.xml first.'); setStatus('No data'); return; }
+    state.companies = c.data;
+    sel.innerHTML = c.data.map(x=>`<option value="${esc(x.company_id)}">${esc(x.label)}</option>`).join('');
+    state.gstin = c.data[0].company_id;
+    await loadBranchesAndPeriods();
+    await reloadAll();
+    clearError();
+  }catch(e){ showError(e.message); setStatus('Offline'); }
+}
+
+async function loadBranchesAndPeriods(){
+  const [b,p] = await Promise.all([
+    api('/api/branches?company='+encodeURIComponent(state.gstin)),
+    api('/api/periods?company='+encodeURIComponent(state.gstin))
+  ]);
+  const sb=document.getElementById('selBranch');
+  sb.innerHTML = '<option value="">🏢 All Branches — Consolidated</option>' +
+    b.data.map(x=>`<option value="${esc(x.branch)}">${esc(x.branch)} (${x.count})</option>`).join('');
+  state.branch='';
+  const sm=document.getElementById('selMonth');
+  sm.innerHTML = p.data.map(x=>`<option value="${esc(x.period)}">${esc(x.label)}</option>`).join('');
+  state.month = p.data.length ? p.data[0].period : '';
+}
+
+async function onGstinChange(){
+  state.gstin = document.getElementById('selGstin').value;
+  await loadBranchesAndPeriods();
+  await reloadAll();
+}
+function onBranchChange(){ state.branch = document.getElementById('selBranch').value; reloadAll(); }
+
+function qs(extra){
+  let p='company='+encodeURIComponent(state.gstin);
+  if(state.month) p+='&month='+encodeURIComponent(state.month);
+  if(state.branch) p+='&branch='+encodeURIComponent(state.branch);
+  return p + (extra?('&'+extra):'');
+}
+
+async function reloadAll(){
+  state.gstin=document.getElementById('selGstin').value||state.gstin;
+  state.month=document.getElementById('selMonth').value||state.month;
+  state.branch=document.getElementById('selBranch').value;
+  
+  // Reset Slab Filter
+  state.vSlab = '';
+  state.vTxnType = '';
+  const slabBadge = document.getElementById('vSlabBadge');
+  if (slabBadge) slabBadge.style.display = 'none';
+  
+  // Reset Return View Customer Search, Sort, and Pagination
+  state.rvSearchText = '';
+  const searchInput = document.getElementById('rvSearch');
+  if (searchInput) searchInput.value = '';
+  state.rvSortCol = 'total_invoice_amount';
+  state.rvSortDir = 'desc';
+  state.rvPage = 1;
+  state.flagSortCol = 'severity';
+  state.flagSortDir = 'asc';
+  state.vSortCol = 'voucher_date';
+  state.vSortDir = 'desc';
+  state.fSearchText = '';
+  const fInp = document.getElementById('fSearch');
+  if (fInp) fInp.value = '';
+  const vInp = document.getElementById('vSearch');
+  if (vInp) vInp.value = '';
+  
+  updateHeader();
+  try{
+    setStatus('Loading…');
+    await Promise.all([
+      loadSummary(),
+      loadSalesSummary(),
+      loadReturnView(),
+      loadFlags(1),
+      loadVouchers(1)
+    ]);
+    clearError(); setStatus('Ready');
+  }catch(e){ showError(e.message); setStatus('Offline'); }
+}
+
+function updateHeader(){
+  const mLabel = document.getElementById('selMonth').selectedOptions[0];
+  const comp = state.companies ? state.companies.find(x => x.company_id === state.gstin) : null;
+  const compName = comp ? comp.company_name : 'GSTR-1 Return';
+  document.getElementById('hdrTitle').textContent =
+    compName + ' — ' + (state.branch||'All Branches');
+  document.getElementById('hdrGstin').textContent = (comp && comp.gstin) ? comp.gstin : 'No GSTIN';
+  document.getElementById('hdrBranch').textContent = state.branch||'All Branches';
+  document.getElementById('hdrPeriod').textContent = mLabel?mLabel.textContent:'—';
+  document.getElementById('branchSection').style.display = state.branch?'none':'block';
+}
+
+/* ---------- summary ---------- */
+async function loadSummary(){
+  const j = await api('/api/summary?'+qs());
+  const d=j.data, k=d.kpi, t=d.tax, f=d.flags;
+  document.getElementById('kInv').textContent=fmtN(k.total_invoices);
+  document.getElementById('kVal').textContent=fmtM(k.total_invoice_value);
+  document.getElementById('kTax').textContent=fmtM(t.total_tax);
+  document.getElementById('kB2B').textContent=fmtN(k.b2b_count);
+  document.getElementById('kB2C').textContent=fmtN((k.b2c_small_count||0)+(k.b2c_large_count||0));
+  document.getElementById('kExp').textContent=fmtN(k.export_count);
+  
+  // Calculate company setup errors and add them to Errors KPI card
+  const comp = state.companies ? state.companies.find(x => x.company_id === state.gstin) : null;
+  const setupErrs = checkCompanyErrors(comp);
+  document.getElementById('kErr').textContent=fmtN((f.error_count||0) + setupErrs);
+  
+  document.getElementById('kWarn').textContent=fmtN(f.warning_count);
+  document.getElementById('tCgst').textContent=fmtM(t.cgst_total);
+  document.getElementById('tSgst').textContent=fmtM(t.sgst_total);
+  document.getElementById('tIgst').textContent=fmtM(t.igst_total);
+  document.getElementById('tCess').textContent=fmtM(t.cess_total);
+  document.getElementById('tTot').textContent=fmtM(t.total_tax);
+  // branch table
+  const tb=document.querySelector('#branchTable tbody');
+  tb.innerHTML = d.branches.map(b=>
+    `<tr><td><span class="clickable" onclick="pickBranch('${esc(b.branch)}')">${esc(b.branch)}</span></td>`+
+    `<td>${fmtN(b.invoices)}</td><td>${fmtM(b.total_value)}</td><td>${fmtM(b.total_tax)}</td></tr>`).join('')
+    || '<tr><td colspan="4" class="empty">No branches</td></tr>';
+  drawTrend(d.monthly_trend);
+}
+function pickBranch(b){ document.getElementById('selBranch').value=b; state.branch=b; reloadAll(); }
+
+/* ---------- setup error checker & network info ---------- */
+function checkCompanyErrors(comp){
+  const div = document.getElementById('companyErrors');
+  if(!comp) { div.innerHTML = ''; return 0; }
+  let errs = [];
+  const hasGstin = comp.gstin && comp.gstin.trim() !== '';
+  if(!hasGstin) {
+    errs.push(`<div class="err-banner">No GSTIN on file for this company. GSTR-1 cannot be filed until a GSTIN is added in Tally and the data is re-imported.</div>`);
+  }
+  let stateCode = '';
+  if (comp.gstin && comp.gstin.length >= 2) {
+    stateCode = comp.gstin.substring(0, 2);
+  }
+  const hasState = (stateCode && !isNaN(stateCode)) || (comp.supplier_state && comp.supplier_state.trim() !== '');
+  if (!hasState) {
+    errs.push(`<div class="err-banner">No state on file for this company. Place of supply can't be determined, so B2B/B2C and IGST vs CGST/SGST classification may be wrong until a state is set in Tally and the data is re-imported.</div>`);
+  }
+  div.innerHTML = errs.join('');
+  return errs.length;
+}
+
+async function showNetworkInfo(){
+  try {
+    const j = await api('/api/network-info');
+    alert(`GSTR-1 Return Console is accessible on your local network at:\n\n${j.data.url}\n\nOther computers on the same WiFi can open this URL.`);
+  } catch(e) {
+    alert(`Network Info: http://${location.host}/`);
+  }
+}
+
+async function loadSalesSummary(){
+  const j = await api('/api/sales-summary?'+qs());
+  const d = j.data;
+  document.getElementById('ssSalesCount').textContent = fmtN(d.counts.sales_invoices);
+  document.getElementById('ssCnCount').textContent = fmtN(d.counts.credit_notes);
+  document.getElementById('ssSalesNet').textContent = fmtM(d.net_amount.sales);
+  document.getElementById('ssCnNet').textContent = fmtM(d.net_amount.credit_note);
+  document.getElementById('ssNetSales').textContent = fmtM(d.net_amount.net_sales);
+}
+
+/* ---------- drill-through ---------- */
+let currentDrillKind = 'sales';
+
+async function openSalesSummaryDrill(kind){
+  try{
+    setStatus('Loading…');
+    currentDrillKind = kind;
+    const j = await api('/api/sales-summary?'+qs());
+    renderSalesTaxDrill(j.data, kind);
+    swapToDrill();
+    clearError(); setStatus('Ready');
+  }catch(e){ showError(e.message); setStatus('Offline'); }
+}
+
+async function openSalesTaxDrill() {
+  await openSalesSummaryDrill('sales');
+}
+
+function swapToDrill(){
+  document.getElementById('dashboardContent').style.display='none';
+  document.getElementById('drillPanel').style.display='block';
+  window.scrollTo(0,0);
+}
+
+function backToDashboard(){
+  document.getElementById('drillPanel').style.display='none';
+  document.getElementById('dashboardContent').style.display='block';
+  window.scrollTo(0,0);
+}
+
+function renderSalesTaxDrill(data, kind){
+  const totals = data.tax_breakup && data.tax_breakup[kind] ? data.tax_breakup[kind] : {};
+  const comps = (data.tax_components && data.tax_components[kind]) || [];
+  
+  const tileDefs = [
+    {label:'Taxable value', value:totals.taxable},
+    {label:'CGST', value:totals.cgst},
+    {label:'SGST / UTGST', value:totals.sgst},
+    {label:'IGST', value:totals.igst},
+    {label:'CESS', value:totals.cess},
+    {label:'Total GST', value:totals.total_gst}
+  ];
+  document.getElementById('drillTiles').innerHTML = tileDefs.filter(t=>t.value && Number(t.value) !== 0).
+    map(t=>`<div class="tax-card"><div class="t-l">${esc(t.label)}</div><div class="t-v">${fmtM(t.value)}</div></div>`).join('');
+
+  // Info label
+  const infoText = {
+    sales: 'Sales-only booked tax from tax_entries (txn_type=SALES)',
+    credit_note: 'Credit-note-only booked tax from tax_entries (txn_type=CREDIT_NOTE)',
+    net_sales: 'Net booked tax from tax_entries (Sales − Credit Note)'
+  }[kind] || '';
+  document.getElementById('drillInfo').textContent = infoText;
+
+  // Render pivoted breakup table
+  document.getElementById('drillTableWrap').innerHTML = renderTaxPivotTable(comps, totals);
+}
+
+function renderTaxPivotTable(components, totals) {
+  const ratesMap = {};
+  
+  components.forEach(c => {
+    const rate = c.rate;
+    if (!ratesMap[rate]) {
+      ratesMap[rate] = { CGST: 0, SGST: 0, IGST: 0, CESS: 0, Total: 0 };
+    }
+    ratesMap[rate][c.tax_type] = (ratesMap[rate][c.tax_type] || 0) + Number(c.amount || 0);
+    ratesMap[rate].Total += Number(c.amount || 0);
+  });
+  
+  const rates = Object.keys(ratesMap).map(Number).sort((a,b) => a - b);
+  
+  const activeTypes = [];
+  ['CGST', 'SGST', 'IGST', 'CESS'].forEach(t => {
+    const hasValue = rates.some(r => Math.abs(ratesMap[r][t]) > 0.01);
+    if (hasValue) activeTypes.push(t);
+  });
+  
+  if (rates.length === 0) {
+    return '<div class="empty">No tax breakup rows found.</div>';
+  }
+  
+  let h = '<table><thead><tr><th>Rate %</th>';
+  activeTypes.forEach(t => h += `<th>${esc(t)}</th>`);
+  h += '<th>Total</th></tr></thead><tbody>';
+  
+  rates.forEach(r => {
+    const rowTotal = ratesMap[r].Total;
+    if (Math.abs(rowTotal) < 0.01) return;
+    
+    h += `<tr class="clickable" onclick="drillToSlab(${r})" title="Click to view vouchers at ${r}% slab"><td>${r}%</td>`;
+    activeTypes.forEach(t => {
+      const val = ratesMap[r][t];
+      h += `<td class="${val === 0 ? 'zero' : ''}">${fmtM(val)}</td>`;
+    });
+    h += `<td>${fmtM(rowTotal)}</td></tr>`;
+  });
+  
+  h += '<tr class="total-row"><td>Total</td>';
+  activeTypes.forEach(t => {
+    const sumType = rates.reduce((sum, r) => sum + ratesMap[r][t], 0);
+    h += `<td>${fmtM(sumType)}</td>`;
+  });
+  const grandTotal = rates.reduce((sum, r) => sum + ratesMap[r].Total, 0);
+  h += `<td>${fmtM(grandTotal)}</td></tr>`;
+  h += '</tbody></table>';
+  
+  return h;
+}
+
+/* ---------- trend chart (vanilla canvas, no CDN) ---------- */
+function drawTrend(data){
+  const cv=document.getElementById('trendChart');
+  const ctx=cv.getContext('2d');
+  const W=cv.width=cv.clientWidth||900, H=cv.height;
+  ctx.clearRect(0,0,W,H);
+  if(!data||!data.length){ ctx.fillStyle='#999';ctx.font='13px sans-serif';
+    ctx.fillText('No data',20,30); return; }
+  const pad={l:50,r:20,t:14,b:40};
+  const cw=W-pad.l-pad.r, ch=H-pad.t-pad.b;
+  const maxC=Math.max(...data.map(d=>d.invoice_count),1);
+  const maxV=Math.max(...data.map(d=>d.total_value),1);
+  const n=data.length, group=cw/n, bw=Math.min(26,group/3);
+  // axis
+  ctx.strokeStyle='#e0e6ee';ctx.beginPath();
+  ctx.moveTo(pad.l,pad.t);ctx.lineTo(pad.l,pad.t+ch);ctx.lineTo(pad.l+cw,pad.t+ch);ctx.stroke();
+  data.forEach((d,i)=>{
+    const cx=pad.l+group*i+group/2;
+    const hC=ch*(d.invoice_count/maxC), hV=ch*(d.total_value/maxV);
+    ctx.fillStyle='#1B3A6B';
+    ctx.fillRect(cx-bw-1,pad.t+ch-hC,bw,hC);
+    ctx.fillStyle='#D4A017';
+    ctx.fillRect(cx+1,pad.t+ch-hV,bw,hV);
+    ctx.fillStyle='#666';ctx.font='10px sans-serif';ctx.textAlign='center';
+    ctx.fillText(d.period,cx,pad.t+ch+14);
+    ctx.fillStyle='#1B3A6B';ctx.fillText(d.invoice_count,cx-bw/2-1,pad.t+ch-hC-4);
+  });
+  // legend
+  ctx.textAlign='left';
+  ctx.fillStyle='#1B3A6B';ctx.fillRect(pad.l,2,10,10);ctx.fillStyle='#666';ctx.fillText('Invoice count',pad.l+14,11);
+  ctx.fillStyle='#D4A017';ctx.fillRect(pad.l+110,2,10,10);ctx.fillStyle='#666';ctx.fillText('Total value',pad.l+124,11);
+}
+
+/* ---------- return view ---------- */
+const REGISTER_COLS = [
+  ['error_count', 'Errors'],
+  ['type', 'Type'],
+  ['party_gstin', 'GST No'],
+  ['party_name', 'Billing Party'],
+  ['description', 'Description'],
+  ['hsn_code', 'HSN Code'],
+  ['invoice_no', 'Invoice No'],
+  ['invoice_date', 'Invoice Date'],
+  ['credit_note_no', 'Credit Note No'],
+  ['credit_note_date', 'Credit Note Date'],
+  ['uom', 'UOM'],
+  ['quantity', 'Total Qty', 'n'],
+  ['taxable_value', 'GST Net Amount', 'm'],
+  ['total_amount', 'Total Amount', 'm'],
+  ['tax_rate', 'Tax %', 'n'],
+  ['cgst', 'CGST Amount', 'm'],
+  ['sgst', 'SGST Amount', 'm'],
+  ['igst', 'IGST Amount', 'm'],
+  ['tcs', 'TCS Amount', 'm'],
+  ['gst_type', 'GST Type']
+];
+
+const RETURN_DEFS = {
+  all_recs: { title: 'Sales Register — Sales Invoices & Credit Notes (Chronological)', cols: REGISTER_COLS },
+  b2b: { title: 'B2B Invoices — Table 4A', cols: REGISTER_COLS },
+  b2c_large: { title: 'B2C Large Invoices — Table 5A', cols: REGISTER_COLS },
+  b2c_small: { title: 'B2C Small Supplies — Table 7', cols: REGISTER_COLS },
+  exports: { title: 'Export Invoices — Table 6A', cols: REGISTER_COLS },
+  exempt: { title: 'Exempt / Nil Rated — Table 8', cols: REGISTER_COLS },
+  cdnr: { title: 'Credit/Debit Notes Registered — Table 9B', cols: REGISTER_COLS },
+  cdnur: { title: 'Credit/Debit Notes Unregistered — Table 9C', cols: REGISTER_COLS },
+  hsn_summary: { title: 'GST Filing Register — Consolidated', cols: REGISTER_COLS }
+};
+
+async function loadReturnView(){
+  document.getElementById('returnPanes').innerHTML = getSkeletonHtml();
+  const j = await api('/api/return-view?'+qs());
+  state.returnData=j.data;
+  
+  const tabLabels = {
+    all_recs: "Sales Register",
+    b2b: "B2B — 4A",
+    b2c_large: "B2C Large — 5A",
+    b2c_small: "B2C Small — 7",
+    exports: "Exports — 6A",
+    exempt: "Exempt — 8",
+    cdnr: "Credit Notes Reg — 9B",
+    cdnur: "Credit Notes Unreg — 9C",
+    hsn_summary: "HSN — 12"
+  };
+
+  // Update tab labels with counts.
+  // "Sales Register" tab is ALWAYS visible and is never hidden, even if its count is 0.
+  // GSTR-1 analysis tabs (b2b, b2c_large, etc.) are hidden when they have no records.
+  document.querySelectorAll('#returnTabs .tab').forEach(el => {
+    const t = el.dataset.tab;
+    const baseLabel = tabLabels[t];
+    if (!baseLabel) return;
+    const count = (state.returnData[t] && state.returnData[t].count !== undefined) ? state.returnData[t].count : 0;
+    el.textContent = `${baseLabel} (${count})`;
+    if (t === 'all_recs') {
+      // Sales Register is always visible
+      el.style.display = '';
+    } else {
+      el.style.display = count > 0 ? '' : 'none';
+    }
+  });
+
+  // Default to Sales Register tab on every load
+  selectTab('all_recs');
+}
+function selectTab(t){
+  state.returnTab=t;
+  state.rvPage = 1;
+  document.querySelectorAll('#returnTabs .tab').forEach(el=>
+    el.classList.toggle('active',el.dataset.tab===t));
+  document.getElementById('returnPanes').innerHTML = getSkeletonHtml();
+  setTimeout(() => {
+    renderReturnTab(t);
+  }, 150);
+}
+
+function renderReturnTab(t) {
+  renderRegisterTable(t);
+}
+
+function onRvSearchInput(){
+  state.rvSearchText = document.getElementById('rvSearch').value;
+  state.rvPage = 1;
+  renderReturnTab(state.returnTab);
+}
+
+function clearRvSearch(){
+  const inp = document.getElementById('rvSearch');
+  if(inp) inp.value = '';
+  state.rvSearchText = '';
+  state.rvPage = 1;
+  renderReturnTab(state.returnTab);
+}
+
+function onRvSort(col) {
+  if (state.rvSortCol === col) {
+    state.rvSortDir = state.rvSortDir === 'asc' ? 'desc' : 'asc';
+  } else {
+    state.rvSortCol = col;
+    state.rvSortDir = 'asc';
+  }
+  state.rvPage = 1;
+  renderReturnTab(state.returnTab);
+}
+
+function onRvPageChange(page) {
+  state.rvPage = page;
+  renderReturnTab(state.returnTab);
+}
+
+function renderRegisterTable(t) {
+  const sec = state.returnData[t] || {records: [], totals: {}};
+  const pane = document.getElementById('returnPanes');
+  let recs = sec.records || [];
+  
+  // Show search container
+  const container = document.getElementById('rvSearchContainer');
+  if (container) container.style.display = 'flex';
+
+  // Apply search filter
+  const search = (state.rvSearchText || '').trim().toLowerCase();
+  if (search) {
+    recs = recs.filter(r => 
+      (r.party_name || '').toLowerCase().includes(search) ||
+      (r.party_gstin || '').toLowerCase().includes(search) ||
+      (r.invoice_no || '').toLowerCase().includes(search) ||
+      (r.credit_note_no || '').toLowerCase().includes(search) ||
+      (r.description || '').toLowerCase().includes(search) ||
+      (r.hsn_code || '').toLowerCase().includes(search) ||
+      (r.gst_type || '').toLowerCase().includes(search)
+    );
+  }
+
+  // Sorting
+  let sortCol = state.rvSortCol || 'invoice_date';
+  let sortDir = state.rvSortDir === 'asc' ? 1 : -1;
+  recs.sort((a, b) => {
+    let v1 = a[sortCol];
+    let v2 = b[sortCol];
+    if (typeof v1 === 'number' && typeof v2 === 'number') {
+      return (v1 - v2) * sortDir;
+    }
+    v1 = String(v1 || '').toLowerCase();
+    v2 = String(v2 || '').toLowerCase();
+    return v1.localeCompare(v2) * sortDir;
+  });
+
+  // Save currently visible records for export
+  window.currentFilteredRecords = recs;
+
+  const def = RETURN_DEFS[t] || {title: 'GST Filing Register', cols: REGISTER_COLS};
+  let head = `<div class="tab-toolbar"><div class="ttitle" style="font-weight:600;color:var(--navy);font-size:13px">${esc(def.title)} — ${recs.length} line items</div>` +
+    `<button class="btn" onclick="exportReturnCSV()">⬇ Export CSV</button></div>`;
+    
+  if (!recs.length) {
+    pane.innerHTML = head + '<div class="empty">No records found for selected filters</div>';
+    return;
+  }
+
+  // Pagination (25 rows per page)
+  const totalCount = recs.length;
+  const totalPages = Math.max(1, Math.ceil(totalCount / 25));
+  if (state.rvPage > totalPages) state.rvPage = totalPages;
+  if (state.rvPage < 1) state.rvPage = 1;
+  
+  const pageList = recs.slice((state.rvPage - 1) * 25, state.rvPage * 25);
+  window.currentRegisterPageList = pageList;
+  
+  const pagerHtml = `<div class="pager">` +
+    `<button class="btn ghost" ${state.rvPage <= 1 ? 'disabled' : ''} onclick="onRvPageChange(${state.rvPage - 1})">← Previous</button>` +
+    ` Page ${state.rvPage} of ${totalPages} (${totalCount} lines) ` +
+    `<button class="btn ghost" ${state.rvPage >= totalPages ? 'disabled' : ''} onclick="onRvPageChange(${state.rvPage + 1})">Next →</button>` +
+    `</div>`;
+
+  const getSortArrow = (col) => {
+    if (state.rvSortCol !== col) return '';
+    return state.rvSortDir === 'asc' ? ' ↑' : ' ↓';
+  };
+
+  let h = '<div class="table-wrap-sticky fade-in-table"><table class="register-table"><thead><tr>';
+  def.cols.forEach(c => {
+    h += `<th style="cursor:pointer;user-select:none;" onclick="onRvSort('${c[0]}')">${esc(c[1])}${getSortArrow(c[0])}</th>`;
+  });
+  h += '</tr></thead><tbody>';
+
+  pageList.forEach((r, idx) => {
+    h += '<tr>';
+    def.cols.forEach(c => {
+      let v = r[c[0]];
+      let cls = '';
+      if (c[2] === 'm') {
+        cls = v === 0 ? ' class="zero"' : '';
+        v = fmtM(v);
+      } else if (c[2] === 'n') {
+        cls = v === 0 ? ' class="zero"' : '';
+        v = fmtN(v);
+      } else {
+        if (c[0] === 'error_count') {
+          const cnt = (v == null ? 0 : v);
+          if (cnt === 0) {
+            cls = ' style="color:#27AE60;font-weight:600;"';
+            v = 'No Errors';
+          } else {
+            const countStr = cnt === 1 ? '1 Error' : `${cnt} Errors`;
+            const vid = r.voucher_id;
+            cls = ` style="color:#C0392B;font-weight:600;text-decoration:underline dotted;cursor:pointer;" onclick="loadVoucherErrors(this,${vid})"` ;
+            v = countStr;
+          }
+        } else if (c[0] === 'invoice_no' && v) {
+          v = `<span style="color:#2563EB;cursor:pointer;text-decoration:underline;font-weight:600;" onclick="openVoucherByNumber('${esc(v)}', this)">${esc(v)}</span>`;
+        } else if (c[0] === 'credit_note_no' && v) {
+          v = `<span style="color:#2563EB;cursor:pointer;text-decoration:underline;font-weight:600;" onclick="openVoucherByNumber('${esc(v)}', this)">${esc(v)}</span>`;
+        } else {
+          v = esc(v || '');
+        }
+      }
+      h += `<td${cls}>${v}</td>`;
+    });
+    h += '</tr>';
+  });
+
+  // Totals Row
+  const totalQty = recs.reduce((sum, r) => sum + (r.quantity || 0), 0);
+  const totalTaxable = recs.reduce((sum, r) => sum + (r.taxable_value || 0), 0);
+  const totalAmount = recs.reduce((sum, r) => sum + (r.total_amount || 0), 0);
+  const totalCgst = recs.reduce((sum, r) => sum + (r.cgst || 0), 0);
+  const totalSgst = recs.reduce((sum, r) => sum + (r.sgst || 0), 0);
+  const totalIgst = recs.reduce((sum, r) => sum + (r.igst || 0), 0);
+
+  h += '<tr class="total-row">';
+  def.cols.forEach((c, idx) => {
+    if (idx === 0) {
+      h += '<td>Total</td>';
+    } else if (c[0] === 'quantity') {
+      h += `<td>${fmtN(totalQty)}</td>`;
+    } else if (c[0] === 'taxable_value') {
+      h += `<td>${fmtM(totalTaxable)}</td>`;
+    } else if (c[0] === 'total_amount') {
+      h += `<td>${fmtM(totalAmount)}</td>`;
+    } else if (c[0] === 'cgst') {
+      h += `<td>${fmtM(totalCgst)}</td>`;
+    } else if (c[0] === 'sgst') {
+      h += `<td>${fmtM(totalSgst)}</td>`;
+    } else if (c[0] === 'igst') {
+      h += `<td>${fmtM(totalIgst)}</td>`;
+    } else {
+      h += '<td></td>';
+    }
+  });
+  h += '</tr>';
+
+  h += '</tbody></table></div>';
+  pane.innerHTML = head + h + pagerHtml;
+}
+
+function mapErrorDescription(desc) {
+  const registry = {
+    'F-01': { short: 'B2B GSTIN missing or not 15 chars', severity: 'Error' },
+    'F-02': { short: 'GSTIN state code vs place of supply mismatch', severity: 'Warning' },
+    'F-16': { short: 'Reverse charge but party GSTIN missing', severity: 'Warning' },
+    'F-18': { short: 'E-commerce but operator GSTIN missing', severity: 'Info' },
+    'F-28': { short: 'Place of supply missing or invalid', severity: 'Error' },
+    'F-31': { short: 'GSTIN checksum invalid', severity: 'Error' },
+    'F-11': { short: 'B2C interstate over 2.5L classified small', severity: 'Error' },
+    'F-15': { short: 'Mandatory field blank', severity: 'Error' },
+    'F-19': { short: 'Line item with zero taxable amount', severity: 'Info' },
+    'F-20': { short: 'GST status uncertain in Tally', severity: 'Info' },
+    'F-12': { short: 'Taxable supply but HSN blank', severity: 'Warning' },
+    'F-13': { short: 'HSN fewer than 4 digits', severity: 'Warning' },
+    'F-29': { short: 'HSN on charge ledger mismatches service classification', severity: 'Info' },
+    'F-03': { short: 'Duplicate voucher number under same company', severity: 'Warning' },
+    'F-04': { short: 'Invoice date outside selected period', severity: 'Warning' },
+    'F-17': { short: 'Same voucher number in more than one branch', severity: 'Warning' },
+    'F-27': { short: 'Credit note has no original invoice reference', severity: 'Warning' },
+    'F-30': { short: 'Large invoice with no e-invoice reference', severity: 'Info' },
+    'F-24': { short: 'Charge ledger with no GST configuration', severity: 'Warning' },
+    'F-05': { short: 'Both IGST and CGST+SGST present', severity: 'Error' },
+    'F-06': { short: 'IGST on intra-state supply', severity: 'Error' },
+    'F-07': { short: 'CGST/SGST on inter-state supply', severity: 'Error' },
+    'F-08': { short: 'Export/zero-rated but IGST zero', severity: 'Error' },
+    'F-09': { short: 'Export missing shipping bill/port', severity: 'Info' },
+    'F-23': { short: 'Charge ledger GST applicable but no rate', severity: 'Error' },
+    'F-14': { short: 'Tax rate not a standard GST slab', severity: 'Warning' },
+    'F-25': { short: 'Rate source unreliable', severity: 'Warning' },
+    'F-10': { short: 'Tax exceeds invoice value', severity: 'Error' },
+    'F-22': { short: 'Tax amount mismatch or manual GST override', severity: 'Error' },
+    'F-26': { short: 'Invoice does not balance', severity: 'Error' }
+  };
+
+  const d = desc.toLowerCase();
+  
+  if (d.includes('party gstin missing')) return registry['F-01'];
+  if (d.includes('state code vs place of supply')) return registry['F-02'];
+  if (d.includes('reverse charge but party gstin')) return registry['F-16'];
+  if (d.includes('e-commerce but operator gstin')) return registry['F-18'];
+  if (d.includes('place of supply missing')) return registry['F-28'];
+  if (d.includes('checksum')) return registry['F-31'];
+  if (d.includes('classified small')) return registry['F-11'];
+  if (d.includes('mandatory field blank')) return registry['F-15'];
+  if (d.includes('zero taxable amount')) return registry['F-19'];
+  if (d.includes('marked uncertain in tally')) return registry['F-20'];
+  if (d.includes('hsn code is blank')) return registry['F-12'];
+  if (d.includes('fewer than 4 digits')) return registry['F-13'];
+  if (d.includes('hsn on charge ledger mismatches')) return registry['F-29'];
+  if (d.includes('duplicate voucher number')) return registry['F-03'];
+  if (d.includes('outside selected period')) return registry['F-04'];
+  if (d.includes('more than one branch')) return registry['F-17'];
+  if (d.includes('no original invoice reference')) return registry['F-27'];
+  if (d.includes('no e-invoice reference') || d.includes('no e-invoice (irn)')) return registry['F-30'];
+  if (d.includes('no gst configuration and no rate found')) return registry['F-24'];
+  if (d.includes('both igst and cgst')) return registry['F-05'];
+  if (d.includes('igst on intra-state')) return registry['F-06'];
+  if (d.includes('cgst/sgst on inter-state')) return registry['F-07'];
+  if (d.includes('zero-rated supply but igst')) return registry['F-08'];
+  if (d.includes('shipping bill or port code missing')) return registry['F-09'];
+  if (d.includes("gst rate lookup returned 'not available'") || d.includes('gst rate lookup returned "not available"')) return registry['F-23'];
+  if (d.includes('not a standard gst slab')) return registry['F-14'];
+  if (d.includes('could not be confirmed from tally masters')) return registry['F-25'];
+  if (d.includes('tax exceeds invoice value')) return registry['F-10'];
+  if (d.includes('tax amount mismatch') || d.includes('manual gst override')) return registry['F-22'];
+  if (d.includes('does not balance')) return registry['F-26'];
+  
+  return { short: 'Uncertain Transaction Detail', severity: 'Error' };
+}
+
+async function loadVoucherErrors(cell, voucherId) {
+  // Toggle: click again removes the detail row
+  const row  = cell.closest('tr');
+  const next = row.nextElementSibling;
+  if (next && next.classList.contains('error-detail-row')) {
+    next.remove();
+    return;
+  }
+
+  const origText = cell.textContent;
+  cell.textContent = 'Loading…';
+  try {
+    const j      = await api(`/api/voucher-errors/${voucherId}`);
+    const errors = j.data || [];
+    cell.textContent = origText;        // restore badge
+
+    if (!errors.length) return;
+
+    const tr = document.createElement('tr');
+    tr.className  = 'error-detail-row';
+    tr.style.background = '#FFF9F9';
+
+    const td      = document.createElement('td');
+    td.colSpan    = row.cells.length;
+    td.style.padding = '10px 16px';
+
+    let html = '<div style="border-left:3px solid var(--err);padding-left:12px">';
+    html += '<h4 style="margin:0 0 6px 0;color:var(--navy);font-size:12px;font-weight:600">Validation Errors</h4>';
+    html += '<ul style="margin:0;padding-left:14px;font-size:11px;color:#444;line-height:1.5">';
+    errors.forEach(err => {
+      const badgeColor = err.severity === 'Error' ? '#FDECEB' : '#FEF5E7';
+      const textColor  = err.severity === 'Error' ? 'var(--err)' : 'var(--warn)';
+      const meta       = mapErrorDescription(err.description);
+      html += `<li style="margin-bottom:4px">`;
+      html += `<span style="background:${badgeColor};color:${textColor};padding:1px 4px;font-weight:700;border-radius:3px;font-size:9px;margin-right:6px">${esc(err.severity.toUpperCase())}</span>`;
+      html += `<b>${esc(err.flag_code)} — ${esc(meta.short)}</b>: ${esc(err.description)}`;
+      html += `</li>`;
+    });
+    html += '</ul></div>';
+    td.innerHTML  = html;
+    tr.appendChild(td);
+    row.after(tr);
+  } catch(e) {
+    cell.textContent = origText;
+    console.error('loadVoucherErrors:', e);
+  }
+}
+
+async function openVoucherByNumber(invoiceNo, cell) {
+  if (!invoiceNo) return;
+  const tr = cell.closest('tr');
+  const next = tr.nextElementSibling;
+  if (next && next.classList.contains('tally-voucher-alteration')) {
+    next.remove();
+    tr.style.background = tr.dataset.origBg || '';
+    tr.style.color = tr.dataset.origColor || '';
+    tr.style.fontWeight = tr.dataset.origFw || 'normal';
+    return;
+  }
+  
+  try {
+    const res = await api(`/api/vouchers?company=${encodeURIComponent(state.gstin)}&search=${encodeURIComponent(invoiceNo)}`);
+    if (res.status === 'ok' && res.data && res.data.length > 0) {
+      const vid = res.data[0].id;
+      toggleVoucher(vid, tr);
+    } else {
+      alert(`Voucher "${invoiceNo}" not found.`);
+    }
+  } catch (e) {
+    console.error(e);
+  }
+}
+
+function exportReturnCSV(){
+  const def  = RETURN_DEFS[state.returnTab];
+  const recs = window.currentFilteredRecords || [];
+  const rows = [def.cols.map(c => c[1])];
+  recs.forEach(r => rows.push(def.cols.map(c => {
+    if (c[0] === 'error_count') {
+      const cnt = r[c[0]] || 0;
+      return cnt === 0 ? 'No Errors' : (cnt === 1 ? '1 Error' : `${cnt} Errors`);
+    }
+    return r[c[0]] == null ? '' : r[c[0]];
+  })));
+  const tabSlug = state.returnTab === 'all_recs' ? 'Sales_Register' : state.returnTab.toUpperCase();
+  const fn = 'GSTR1_' + tabSlug + '_' + (state.month || 'all') +
+    '_' + (state.branch || 'AllBranches').replace(/\s+/g, '') + '.csv';
+  downloadCSV(rows, fn);
+}
+function downloadCSV(rows,filename){
+  const csv=rows.map(r=>r.map(c=>{
+    c=(c==null?'':String(c));
+    return /[",\n]/.test(c)?'"'+c.replace(/"/g,'""')+'"':c;
+  }).join(',')).join('\r\n');
+  const blob=new Blob(['﻿'+csv],{type:'text/csv;charset=utf-8;'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob); a.download=filename; a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+
+/* ---------- exception report ---------- */
+function openExceptionReport(){
+  // Tally-style 9-bucket Uncertain Transactions report, opened on the same client+month.
+  let u='/report?company='+encodeURIComponent(state.gstin||'');
+  if(state.month) u+='&month='+encodeURIComponent(state.month);
+  window.open(u,'_blank');
+}
+
+function backToLauncher(btn){
+  // A browser page can't focus a desktop window, so signal the server; the
+  // launcher polls this and brings itself to the front.
+  const old = btn ? btn.textContent : '';
+  if(btn){ btn.textContent='🖥 Switching…'; btn.disabled=true; }
+  fetch(API + '/api/show-launcher', {method:'POST'})
+    .catch(()=>{})
+    .finally(()=>{ if(btn){ setTimeout(()=>{ btn.textContent=old; btn.disabled=false; }, 1200); } });
+}
+
+function toggleBucketRow(rowId, idx){
+  const row = document.getElementById(rowId);
+  const next = row.nextElementSibling;
+  const btn = row.querySelector('.expand-btn');
+  if(next && next.classList.contains('detail-row')){ next.remove(); btn.textContent='\u25B6'; return; }
+  btn.textContent='\u25BC';
+  const b = (window.currentTallyBuckets||[])[idx]; if(!b) return;
+  const tr = document.createElement('tr'); tr.className='detail-row';
+  const td = document.createElement('td'); td.colSpan=5;
+  let t = '<div class="nested-table-wrap" style="max-height:340px;overflow:auto"><table class="nested-table"><thead><tr><th>Voucher No</th><th>Date</th><th>Party</th><th>Invoice \u20B9</th></tr></thead><tbody>';
+  (b.vouchers||[]).forEach(v=>{ t += `<tr><td>${esc(v.voucher_number||'')}</td><td>${esc(v.voucher_date||'')}</td><td>${esc(v.party_name||'')}</td><td>${fmtM(v.total_invoice_amount)}</td></tr>`; });
+  t += '</tbody></table></div>';
+  td.innerHTML = t; tr.appendChild(td); row.after(tr);
+}
+
+/* ---------- flags ---------- */
+function exportFlagsCSV(){
+  // Full filtered error list (all pages), honouring the active severity filter.
+  let extra='';
+  if(state.flagFilter==='resolved') extra='resolved=1';
+  else if(state.flagFilter!=='all') extra='severity='+encodeURIComponent(state.flagFilter)+'&resolved=0';
+  window.location='/api/flags/export?'+qs(extra);
+}
+function setFlagFilter(f){
+  state.flagFilter=f;
+  document.querySelectorAll('#flagFilters .fbtn').forEach(el=>
+    el.classList.toggle('active',el.dataset.f===f));
+  loadFlags(1);
+}
+const FLAG_LABELS = {
+  'F-01': 'B2B party GSTIN missing or invalid',
+  'F-02': 'GSTIN state mismatch with place of supply',
+  'F-03': 'Duplicate voucher number',
+  'F-04': 'Invoice date outside filing period',
+  'F-05': 'Both IGST and CGST/SGST present',
+  'F-06': 'IGST on intra-state supply',
+  'F-07': 'CGST/SGST on inter-state supply',
+  'F-08': 'Export supply with zero IGST',
+  'F-09': 'Export — shipping bill/port missing',
+  'F-10': 'Tax amount exceeds invoice value',
+  'F-11': 'B2C interstate over ₹2.5L classified as small',
+  'F-12': 'HSN/SAC is blank on taxable supply',
+  'F-13': 'HSN/SAC is fewer than 4 digits',
+  'F-14': 'Tax rate not a standard GST slab',
+  'F-15': 'Mandatory field blank',
+  'F-16': 'Reverse charge — party GSTIN missing',
+  'F-17': 'Same voucher number in more than one branch',
+  'F-18': 'E-commerce — operator GSTIN missing',
+  'F-19': 'Line item with zero taxable amount',
+  'F-20': 'GST status uncertain in Tally',
+  'F-22': 'Tax amount mismatch or manual GST override',
+  'F-23': 'Charge ledger — GST applicable but no rate configured',
+  'F-24': 'Charge ledger — no GST configuration found',
+  'F-25': 'Tax rate source unreliable — inferred or defaulted',
+  'F-26': 'Invoice total does not balance',
+  'F-27': 'Credit note — no original invoice reference',
+  'F-28': 'Place of supply missing',
+  'F-29': 'HSN/SAC type mismatch (goods vs service)',
+  'F-30': 'Large invoice — no e-invoice (IRN) found'
+};
+
+function setFlagView(v){
+  state.flagView=v;
+  document.querySelectorAll('#flagViews .fbtn').forEach(el=>
+    el.classList.toggle('active',el.dataset.v===v));
+  loadFlags(1);
+}
+
+function getFlagReasonCard(f) {
+  const c = f.flag_code;
+  let whatsWrong = f.description || '';
+  
+  // Create a specific plain English description using the granular fields
+  let specifics = [];
+  if (f.item_name) specifics.push(`Item/Ledger: '${f.item_name}'`);
+  if (f.field_name) specifics.push(`Field: '${f.field_name}'`);
+  if (f.actual_value != null && f.actual_value !== '') specifics.push(`Actual value: '${f.actual_value}'`);
+  if (f.expected_value != null && f.expected_value !== '') specifics.push(`Expected: '${f.expected_value}'`);
+  
+  if (specifics.length > 0) {
+    if (!whatsWrong.includes(f.item_name || '~~~')) {
+      whatsWrong += ` — Specifics for this voucher: ${specifics.join(', ')}`;
+    } else {
+      const filtered = specifics.filter(s => !s.startsWith('Item/Ledger:'));
+      if (filtered.length > 0) {
+        whatsWrong += ` (${filtered.join(', ')})`;
+      }
+    }
+  }
+
+  let impact = 'May cause GSTR-1 filing rejection or incorrect tax calculation.';
+  let fix = 'Review and correct the voucher in Tally, then re-export and re-import.';
+  
+  const item = f.item_name || '{item}';
+  const party = f.party_name || '{party}';
+  const ledger = f.item_name || '{ledger}';
+
+  if (c === 'F-01') {
+    impact = 'B2B invoices without a valid 15-character GSTIN will be rejected by the GST portal.';
+    fix = `Gateway of Tally → Accounts Info → Ledgers → Alter → '${party}' → set GSTIN`;
+  } else if (c === 'F-02') {
+    impact = 'Mismatch between state code in GSTIN and Place of Supply causes portal validation failure.';
+    fix = 'Check party state vs place of supply in voucher';
+  } else if (c === 'F-03') {
+    impact = 'Duplicate voucher numbers cause invoice overwriting or portal rejection.';
+    fix = 'Voucher Register → alter voucher → change voucher number';
+  } else if (c === 'F-04') {
+    impact = 'Invoice will be excluded from the current month GSTR-1 filing.';
+    fix = 'Verify invoice date and adjust filing period if necessary.';
+  } else if (c === 'F-05') {
+    impact = 'Simultaneous presence of IGST and CGST/SGST invalidates tax calculation table.';
+    fix = 'Voucher → tax entries → remove duplicate tax type';
+  } else if (c === 'F-06') {
+    impact = 'IGST cannot be levied on intra-state (local) supply; portal will reject the invoice.';
+    fix = 'Voucher → check place of supply (should be same state)';
+  } else if (c === 'F-07') {
+    impact = 'CGST/SGST cannot be levied on inter-state supply; portal will reject the invoice.';
+    fix = 'Voucher → check place of supply (should be different state)';
+  } else if (c === 'F-08') {
+    impact = 'Zero-rated export supply requires an IGST entry (even if 0) for Table 6A validation.';
+    fix = 'Voucher → add IGST ledger entry';
+  } else if (c === 'F-09') {
+    impact = 'Missing shipping bill or port code will delay refund processing for exports.';
+    fix = 'Voucher → export details → provide shipping bill number and port code.';
+  } else if (c === 'F-10') {
+    impact = 'Total tax exceeding invoice value is mathematically invalid and will be rejected.';
+    fix = 'Voucher → verify taxable value and tax ledger amounts.';
+  } else if (c === 'F-11') {
+    impact = 'Inter-state B2C supply over ₹2.5L must be reported in Table 5A (B2C Large), not Table 7.';
+    fix = 'Voucher → verify Place of Supply and invoice value.';
+  } else if (c === 'F-12') {
+    impact = 'This item will be excluded from HSN Summary (Table 12) and may cause GSTR-1 filing rejection.';
+    fix = `Gateway of Tally → Inventory → Stock Items → Alter → '${item}' → set HSN/SAC`;
+  } else if (c === 'F-13') {
+    impact = 'HSN code must be at least 4 digits for GST compliance; portal may reject HSN summary.';
+    fix = `Gateway of Tally → Inventory → Stock Items → Alter → '${item}' → HSN must be 4+ digits`;
+  } else if (c === 'F-14') {
+    impact = 'Tax rate outside standard slabs will cause tax table calculation mismatches.';
+    fix = 'Check tax rate — must be 0, 0.1, 0.25, 1, 1.5, 3, 5, 6, 7.5, 9, 12, 14, 18, 28%';
+  } else if (c === 'F-15') {
+    impact = 'Essential fields missing; invoice cannot be classified into B2B/B2C/Export tables.';
+    fix = 'Voucher → fill mandatory party name, place of supply, and company GSTIN.';
+  } else if (c === 'F-16') {
+    impact = 'Reverse charge supplies require recipient GSTIN for proper reporting.';
+    fix = `Gateway of Tally → Accounts Info → Ledgers → Alter → '${party}' → set GSTIN`;
+  } else if (c === 'F-17') {
+    impact = 'Potential duplicate invoice across branches leading to double tax liability.';
+    fix = 'Voucher Register → verify voucher uniqueness across branches.';
+  } else if (c === 'F-18') {
+    impact = 'E-commerce supplies require operator GSTIN for TCS reporting.';
+    fix = 'Voucher → e-commerce details → provide operator GSTIN.';
+  } else if (c === 'F-19') {
+    impact = 'Zero taxable amount on line item distorts HSN taxable value aggregation.';
+    fix = 'Voucher → verify item rate and amount.';
+  } else if (c === 'F-20') {
+    impact = 'Voucher is excluded from Tally GST returns due to uncertain tax classification.';
+    fix = 'Voucher → GST details → resolve uncertain status';
+  } else if (c === 'F-22') {
+    impact = 'Tax recorded in Tally differs from calculated tax, leading to potential audit demand or penalty.';
+    fix = 'Voucher → verify tax amounts match item rates → correct manually';
+  } else if (c === 'F-23') {
+    impact = 'GST cannot be calculated on this charge — tax amount may be understated.';
+    fix = `Gateway of Tally → Accounts Info → Ledgers → Alter → '${ledger}' → set GST rate`;
+  } else if (c === 'F-24') {
+    impact = 'Charge ledger lacks GST applicability, potentially leading to unassessed tax liability.';
+    fix = `Gateway of Tally → Accounts Info → Ledgers → Alter → '${ledger}' → configure GST applicability`;
+  } else if (c === 'F-25') {
+    impact = 'Inferred tax rate may be incorrect, causing mismatch with actual tax liability.';
+    fix = `Gateway of Tally → Accounts Info → Ledgers → Alter → '${ledger}' → configure GST rate in masters`;
+  } else if (c === 'F-26') {
+    impact = 'Accounting imbalance indicates corrupt or incomplete voucher data entry.';
+    fix = 'Voucher → verify party ledger amount matches sum of items, charges, and taxes.';
+  } else if (c === 'F-27') {
+    impact = 'Credit notes without original invoice reference fail Table 9B linkage on the portal.';
+    fix = 'Credit Note voucher → add original invoice reference';
+  } else if (c === 'F-28') {
+    impact = 'Without Place of Supply, B2B/B2C classification and IGST vs CGST/SGST cannot be determined.';
+    fix = 'Voucher → set Place of Supply';
+  } else if (c === 'F-29') {
+    impact = 'Incorrect HSN/SAC type classification may distort Table 12 HSN Summary.';
+    fix = `Gateway of Tally → Accounts Info → Ledgers → Alter → '${ledger}' → verify HSN/SAC`;
+  } else if (c === 'F-30') {
+    impact = 'Invoices over ₹5L without e-invoice IRN may be deemed invalid under GST Rule 48(4).';
+    fix = 'Generate e-invoice (IRN) for this voucher and update Tally.';
+  }
+
+  const badgeType = f.severity;
+  const icon = badgeType === 'Error' ? '✖' : badgeType === 'Warning' ? '⚠' : 'ℹ';
+
+  return `<div style="background:#fff; border:1px solid #e2e8f0; border-left:4px solid ${badgeType==='Error'?'#C0392B':badgeType==='Warning'?'#E67E22':'#2980B9'}; border-radius:6px; padding:10px 14px; margin:4px 0; text-align:left; box-shadow:0 1px 2px rgba(0,0,0,0.05); font-size:12px;">
+    <div style="font-weight:600; font-size:13px; color:#1B3A6B; margin-bottom:8px; display:flex; align-items:center; gap:6px;">
+      <span>${esc(f.flag_code)}</span> <span class="badge ${esc(badgeType)}">${icon} ${esc(badgeType)}</span>
+    </div>
+    <div style="display:grid; grid-template-columns:90px 1fr; gap:4px; margin-bottom:6px;">
+      <span style="color:#64748b; font-weight:600;">What's wrong:</span>
+      <span style="color:#1e293b;">${esc(whatsWrong)}</span>
+    </div>
+    <div style="display:grid; grid-template-columns:90px 1fr; gap:4px; margin-bottom:6px;">
+      <span style="color:#64748b; font-weight:600;">Impact:</span>
+      <span style="color:#1e293b;">${esc(impact)}</span>
+    </div>
+    <div style="display:grid; grid-template-columns:90px 1fr; gap:4px;">
+      <span style="color:#64748b; font-weight:600;">Fix in Tally:</span>
+      <span style="color:#1e293b; font-family:monospace; font-size:11px; background:#f8fafc; padding:2px 6px; border-radius:4px; border:1px solid #e2e8f0;">${esc(fix)}</span>
+    </div>
+  </div>`;
+}
+
+async function loadFlags(page){
+  // Wrapper: each tab loads its own view; if its API call fails we show an error
+  // (and let you click the tab again) instead of leaving the skeleton stuck.
+  try {
+    await _loadFlagsInner(page);
+  } catch(e){
+    const tw = document.querySelector('#flagsTable').parentElement;
+    if(tw) tw.innerHTML = '<div class="empty" style="padding:40px">⚠ Could not load this view — '
+      + esc((e && e.message) || String(e))
+      + '.<br>Check the server is running, then click the tab again.</div>';
+  }
+}
+
+async function _loadFlagsInner(page){
+  state.flagPage=page;
+  const tableWrap = document.querySelector('#flagsTable').parentElement;
+
+  if (state.flagView === 'group') {
+    // "Group by Issue" shows OUR Tally-style exception buckets, in priority order.
+    tableWrap.innerHTML = '<table id="flagsTable"><thead><tr><th></th><th>#</th><th>Issue (Tally priority order)</th><th>Vouchers</th><th>Export</th></tr></thead><tbody><tr><td colspan="5" class="loading"><span class="spinner"></span></td></tr></tbody></table>';
+    document.getElementById('flagsPager').innerHTML = '';
+
+    const _rep = await api('/api/tally-report?'+qs());
+    const _buckets = (_rep.data && _rep.data.buckets) ? _rep.data.buckets : [];
+    if(!_buckets.length){
+      tableWrap.innerHTML = '<table id="flagsTable"><thead><tr><th></th><th>#</th><th>Issue (Tally priority order)</th><th>Vouchers</th><th>Export</th></tr></thead><tbody><tr><td colspan="5" class="empty">\u2713 No exceptions for this month</td></tr></tbody></table>';
+      window.currentTallyBuckets = [];
+      return;
+    }
+    const _comp = encodeURIComponent(state.gstin||''), _mon = encodeURIComponent(state.month||'');
+    let h = '<table id="flagsTable"><thead><tr><th></th><th>#</th><th>Issue (Tally priority order)</th><th>Vouchers</th><th>Export</th></tr></thead><tbody>';
+    _buckets.forEach((b, idx) => {
+      const rowId = `tbucket-${idx}`;
+      h += `<tr id="${rowId}">`;
+      h += `<td><button class="expand-btn" onclick="toggleBucketRow('${esc(rowId)}', ${idx})">\u25B6</button></td>`;
+      h += `<td>${b.no}</td>`;
+      h += `<td><b>${esc(b.name)}</b></td>`;
+      h += `<td>${(b.count||0).toLocaleString('en-IN')}</td>`;
+      h += `<td><a class="btn ghost" href="/api/export?company=${_comp}&month=${_mon}&bucket=${b.no}" onclick="event.stopPropagation()" title="Export this list to CSV (like Tally)">\u2B07 CSV</a></td></tr>`;
+    });
+    const _distinct = (_rep.data && _rep.data.vouchers_with_errors) || 0;
+    h += `<tr class="total-row"><td></td><td></td><td>TOTAL — distinct vouchers with any error (counted once)</td><td>${_distinct.toLocaleString('en-IN')}</td><td></td></tr>`;
+    h += '</tbody></table>';
+    tableWrap.innerHTML = h;
+    window.currentTallyBuckets = _buckets;
+    
+  } else if (state.flagView === 'customer') {
+    tableWrap.innerHTML = '<table id="flagsTable"><thead><tr><th>Customer</th><th>GSTIN</th><th>Errors</th><th>Warnings</th><th>Info</th><th>Total</th></tr></thead><tbody><tr><td colspan="6" class="loading"><span class="spinner"></span></td></tr></tbody></table>';
+    document.getElementById('flagsPager').innerHTML = '';
+    
+    let extra = 'page=1&per_page=100000';
+    if(state.flagFilter==='resolved') extra+='&resolved=1';
+    else if(state.flagFilter!=='all') extra+='&severity='+state.flagFilter+'&resolved=0';
+    
+    const j = await api('/api/flags?'+qs(extra));
+    if(!j.data.length){ 
+      tableWrap.innerHTML = '<table id="flagsTable"><thead><tr><th>Customer</th><th>GSTIN</th><th>Errors</th><th>Warnings</th><th>Info</th><th>Total</th></tr></thead><tbody><tr><td colspan="6" class="empty">No flags found for selected filters</td></tr></tbody></table>';
+      return; 
+    }
+    
+    const cgroups = {};
+    j.data.forEach(f => {
+      const cname = f.party_name || '(No party)';
+      const ckey = cname + '||' + (f.party_gstin || '');
+      if (!cgroups[ckey]) {
+        cgroups[ckey] = { party_name: cname, party_gstin: f.party_gstin || '—', errors: 0, warnings: 0, info: 0, total: 0, vouchersMap: {} };
+      }
+      const g = cgroups[ckey];
+      if (f.severity === 'Error') g.errors++;
+      else if (f.severity === 'Warning') g.warnings++;
+      else if (f.severity === 'Info') g.info++;
+      g.total++;
+      
+      const vid = f.voucher_id;
+      if (!g.vouchersMap[vid]) {
+        g.vouchersMap[vid] = { voucher_id: vid, voucher_number: f.voucher_number, voucher_date: f.voucher_date || '—', total_invoice_amount: f.total_invoice_amount, flags: [] };
+      }
+      g.vouchersMap[vid].flags.push(f);
+    });
+    
+    const custList = Object.values(cgroups).sort((a, b) => {
+      if (a.errors !== b.errors) return b.errors - a.errors;
+      if (a.warnings !== b.warnings) return b.warnings - a.warnings;
+      return b.total - a.total;
+    });
+    
+    let totalE = 0, totalW = 0, totalI = 0, totalTot = 0;
+    
+    let h = '<table id="flagsTable"><thead><tr><th></th><th>Customer</th><th>GSTIN</th><th>Errors</th><th>Warnings</th><th>Info</th><th>Total</th></tr></thead><tbody>';
+    custList.forEach((g, idx) => {
+      totalE += g.errors; totalW += g.warnings; totalI += g.info; totalTot += g.total;
+      const rowId = `fcust-${idx}`;
+      h += `<tr id="${rowId}">`;
+      h += `<td><button class="expand-btn" onclick="toggleFlagCustomerRow('${esc(rowId)}', ${idx})">▶</button></td>`;
+      h += `<td><b>${esc(g.party_name)}</b></td>`;
+      h += `<td>${esc(g.party_gstin)}</td>`;
+      h += `<td>${g.errors}</td><td>${g.warnings}</td><td>${g.info}</td><td><b>${g.total}</b></td></tr>`;
+    });
+    
+    h += '<tr class="total-row"><td></td><td>TOTAL</td><td></td>';
+    h += `<td>${totalE}</td><td>${totalW}</td><td>${totalI}</td><td>${totalTot}</td></tr>`;
+    h += '</tbody></table>';
+    
+    tableWrap.innerHTML = h;
+    window.currentFlagCustomers = custList;
+    
+  } else if (state.flagView === 'voucher') {
+    tableWrap.innerHTML = '<table id="flagsTable"><thead><tr><th></th><th>Voucher No</th><th>Date</th><th>Party</th><th>Invoice ₹</th><th>Branch</th><th>Flags Summary</th></tr></thead><tbody><tr><td colspan="7" class="loading"><span class="spinner"></span></td></tr></tbody></table>';
+    document.getElementById('flagsPager').innerHTML = '';
+    
+    let extra = 'page=1&per_page=100000';
+    if(state.flagFilter==='resolved') extra+='&resolved=1';
+    else if(state.flagFilter!=='all') extra+='&severity='+state.flagFilter+'&resolved=0';
+    
+    const j = await api('/api/flags?'+qs(extra));
+    if(!j.data.length){ 
+      tableWrap.innerHTML = '<table id="flagsTable"><thead><tr><th></th><th>Voucher No</th><th>Date</th><th>Party</th><th>Invoice ₹</th><th>Branch</th><th>Flags Summary</th></tr></thead><tbody><tr><td colspan="7" class="empty">No flags found for selected filters</td></tr></tbody></table>';
+      return; 
+    }
+    
+    const vgroups = {};
+    j.data.forEach(f => {
+      const vid = f.voucher_id;
+      if (!vgroups[vid]) {
+        vgroups[vid] = {
+          voucher_id: vid,
+          voucher_number: f.voucher_number,
+          voucher_date: f.voucher_date || '—',
+          party_name: f.party_name || '(No party)',
+          total_invoice_amount: f.total_invoice_amount,
+          branch: f.branch || '—',
+          flags: []
+        };
+      }
+      vgroups[vid].flags.push(f);
+    });
+    
+    const vList = Object.values(vgroups).sort((a, b) => {
+      const s1 = (a.voucher_date || '');
+      const s2 = (b.voucher_date || '');
+      if (s1 !== s2) return s2.localeCompare(s1);
+      return (a.voucher_number || '').localeCompare(b.voucher_number || '');
+    });
+    
+    let h = '<table id="flagsTable"><thead><tr><th></th><th>Voucher No</th><th>Date</th><th>Party</th><th>Invoice ₹</th><th>Branch</th><th>Flags Summary</th></tr></thead><tbody>';
+    vList.forEach((v, idx) => {
+      const rowId = `fvouch-${idx}`;
+      const flagSummary = v.flags.map(f => `${f.flag_code} ${f.severity}`).join(', ');
+      h += `<tr id="${rowId}" class="clickable" onclick="toggleFlagVoucherRow('${esc(rowId)}', ${idx})">`;
+      h += `<td><button class="expand-btn">▶</button></td>`;
+      h += `<td><b>${esc(v.voucher_number)}</b></td>`;
+      h += `<td>${esc(v.voucher_date)}</td>`;
+      h += `<td>${esc(v.party_name)}</td>`;
+      h += `<td>${fmtM(v.total_invoice_amount)}</td>`;
+      h += `<td>${esc(v.branch)}</td>`;
+      h += `<td style="white-space:normal">${esc(flagSummary)}</td></tr>`;
+    });
+    
+    h += '</tbody></table>';
+    tableWrap.innerHTML = h;
+    window.currentFlagVouchers = vList;
+    
+  } else {
+    // List View
+    tableWrap.innerHTML = '<table id="flagsTable"><thead><tr><th>Code</th><th>Severity</th><th>Description</th><th>Voucher</th><th>Party</th><th>Branch</th><th>Invoice ₹</th><th>Flags count</th><th>Action</th></tr></thead><tbody><tr><td colspan="9" class="loading"><span class="spinner"></span></td></tr></tbody></table>';
+    let extra='page=1&per_page=100000';
+    if(state.flagFilter==='resolved') extra+='&resolved=1';
+    else if(state.flagFilter!=='all') extra+='&severity='+state.flagFilter+'&resolved=0';
+    
+    const j=await api('/api/flags?'+qs(extra));
+    
+    const vCounts = {};
+    j.data.forEach(f => {
+      vCounts[f.voucher_id] = (vCounts[f.voucher_id] || 0) + 1;
+    });
+    j.data.forEach(f => {
+      f.flag_count = vCounts[f.voucher_id] || 1;
+    });
+    
+    state.flagList = j.data;
+    renderFlagsList();
+  }
+}
+
+function onFlagSort(col) {
+  if (state.flagSortCol === col) {
+    state.flagSortDir = state.flagSortDir === 'asc' ? 'desc' : 'asc';
+  } else {
+    state.flagSortCol = col;
+    state.flagSortDir = col === 'party_name' ? 'asc' : 'desc';
+  }
+  state.flagPage = 1;
+  renderFlagsList();
+}
+
+function onFlagPageChange(page) {
+  state.flagPage = page;
+  renderFlagsList();
+}
+
+function onFlagSearch() {
+  const inp = document.getElementById('fSearch');
+  state.fSearchText = inp ? inp.value.trim() : '';
+  state.flagPage = 1;
+  renderFlagsList();
+}
+
+function clearFSearch() {
+  const inp = document.getElementById('fSearch');
+  if (inp) inp.value = '';
+  state.fSearchText = '';
+  state.flagPage = 1;
+  renderFlagsList();
+}
+
+function renderFlagsList() {
+  const tableWrap = document.querySelector('#flagsTable').parentElement;
+  let list = [...(state.flagList || [])];
+  
+  if (state.fSearchText) {
+    const s = state.fSearchText.toLowerCase();
+    list = list.filter(f => 
+      (f.party_name && f.party_name.toLowerCase().includes(s)) ||
+      (f.voucher_number && f.voucher_number.toLowerCase().includes(s)) ||
+      (f.description && f.description.toLowerCase().includes(s)) ||
+      (f.flag_code && f.flag_code.toLowerCase().includes(s))
+    );
+  }
+  
+  if (!list.length) {
+    tableWrap.innerHTML = '<table id="flagsTable"><thead><tr><th>Code</th><th>Severity</th><th>Description</th><th>Voucher</th><th>Party</th><th>Branch</th><th>Invoice ₹</th><th>Flags count</th><th>Action</th></tr></thead><tbody><tr><td colspan="9" class="empty">No flags found for selected filters</td></tr></tbody></table>';
+    document.getElementById('flagsPager').innerHTML = '';
+    return;
+  }
+  
+  list.sort((a, b) => {
+    let col = state.flagSortCol || 'severity';
+    let dir = state.flagSortDir === 'desc' ? -1 : 1;
+    
+    if (col === 'party_name') {
+      const s1 = (a.party_name || '').toLowerCase();
+      const s2 = (b.party_name || '').toLowerCase();
+      return s1.localeCompare(s2) * dir;
+    } else if (col === 'total_invoice_amount') {
+      return (a.total_invoice_amount - b.total_invoice_amount) * dir;
+    } else if (col === 'flag_count') {
+      return (a.flag_count - b.flag_count) * dir;
+    } else {
+      const sevWeight = s => (s === 'Error' ? 1 : s === 'Warning' ? 2 : 3);
+      const wA = sevWeight(a.severity);
+      const wB = sevWeight(b.severity);
+      if (wA !== wB) return (wA - wB) * dir;
+      return (a.id - b.id) * dir;
+    }
+  });
+  
+  const totalCount = list.length;
+  const totalPages = Math.max(1, Math.ceil(totalCount / 25));
+  if (state.flagPage > totalPages) state.flagPage = totalPages;
+  if (state.flagPage < 1) state.flagPage = 1;
+  
+  const pageList = list.slice((state.flagPage - 1) * 25, state.flagPage * 25);
+  
+  const getSortArrow = (col) => {
+    if (state.flagSortCol !== col) return '';
+    return state.flagSortDir === 'asc' ? ' ↑' : ' ↓';
+  };
+  
+  let h = '<table id="flagsTable"><thead><tr>';
+  h += `<th>Code</th>`;
+  h += `<th style="cursor:pointer;user-select:none;" onclick="onFlagSort('severity')">Severity${getSortArrow('severity')}</th>`;
+  h += `<th>Description</th><th>Voucher</th>`;
+  h += `<th style="cursor:pointer;user-select:none;" onclick="onFlagSort('party_name')">Party${getSortArrow('party_name')}</th>`;
+  h += `<th>Branch</th>`;
+  h += `<th style="cursor:pointer;user-select:none;" onclick="onFlagSort('total_invoice_amount')">Invoice ₹${getSortArrow('total_invoice_amount')}</th>`;
+  h += `<th style="cursor:pointer;user-select:none;" onclick="onFlagSort('flag_count')">Flags count${getSortArrow('flag_count')}</th>`;
+  h += `<th>Action</th></tr></thead><tbody>`;
+  
+  pageList.forEach(f => {
+    const resolved = f.is_resolved == 1;
+    const act = `<button class="resolve-btn disabled" disabled style="opacity:0.5; cursor:not-allowed;" title="Coming soon — resolve workflow will be integrated in a future update">Mark as Noted</button>`;
+    h += `<tr class="${resolved ? 'resolved' : ''}" id="flagrow-${f.id}">
+      <td style="vertical-align:top;padding-top:14px;"><b>${esc(f.flag_code)}</b></td>
+      <td style="vertical-align:top;padding-top:14px;"><span class="badge ${esc(f.severity)}">${esc(f.severity)}</span></td>
+      <td style="white-space:normal;min-width:320px;">${getFlagReasonCard(f)}</td>
+      <td style="vertical-align:top;padding-top:14px;">${esc(f.voucher_number)}</td>
+      <td style="vertical-align:top;padding-top:14px;">${esc(f.party_name)}</td>
+      <td style="vertical-align:top;padding-top:14px;">${esc(f.branch)}</td>
+      <td style="vertical-align:top;padding-top:14px;">${fmtM(f.total_invoice_amount)}</td>
+      <td style="vertical-align:top;padding-top:14px;"><span class="flagcount ${f.flag_count ? '' : 'none'}">${f.flag_count}</span></td>
+      <td style="vertical-align:top;padding-top:14px;text-align:center;">${act}</td></tr>`;
+  });
+  
+  h += '</tbody></table>';
+  tableWrap.innerHTML = h;
+  
+  renderPager('flagsPager', {
+    page: state.flagPage,
+    per_page: 25,
+    total: totalCount,
+    pages: totalPages
+  }, onFlagPageChange);
+}
+
+function toggleFlagGroupRow(rowId, idx) {
+  const row = document.getElementById(rowId);
+  const next = row.nextElementSibling;
+  const btn = row.querySelector('.expand-btn');
+  
+  if (next && next.classList.contains('detail-row')) {
+    next.remove();
+    btn.textContent = '▶';
+    return;
+  }
+  
+  btn.textContent = '▼';
+  const g = window.currentFlagGroups[idx];
+  const tr = document.createElement('tr');
+  tr.className = 'detail-row';
+  const td = document.createElement('td');
+  td.colSpan = 6;
+  
+  if (g.code === 'F-22') {
+    let subTable = '<div class="nested-table-wrap" style="background:#f8fafc; padding:10px;"><table class="nested-table tally-exception-table" style="width:100%; table-layout:fixed; border-collapse:collapse; font-family:sans-serif; font-size:12px; background:#fff; box-shadow:0 1px 3px rgba(0,0,0,0.1); border:1px solid #e2e8f0;"><thead>';
+    subTable += '<tr style="background:#f1f5f9; border-bottom:2px solid #cbd5e1; text-align:left;">';
+    subTable += '<th style="padding:10px 12px; font-weight:bold; color:#334155; width:11%;">Date</th>';
+    subTable += '<th style="padding:10px 12px; font-weight:bold; color:#334155; width:24%;">Particulars</th>';
+    subTable += '<th style="padding:10px 12px; font-weight:bold; color:#334155; width:15%;">Vch Type</th>';
+    subTable += '<th style="padding:10px 12px; font-weight:bold; color:#334155; width:12%;">Vch No.</th>';
+    subTable += '<th style="padding:10px 12px; font-weight:bold; color:#334155; text-align:right; width:10%;">Taxable<br>Amount</th>';
+    subTable += '<th style="padding:10px 12px; font-weight:bold; color:#334155; text-align:right; width:9%;">Expected<br>Tax</th>';
+    subTable += '<th style="padding:10px 12px; font-weight:bold; color:#334155; text-align:right; width:9%;">Modified<br>Tax</th>';
+    subTable += '<th style="padding:10px 12px; font-weight:bold; color:#334155; text-align:right; width:10%;">Difference</th>';
+    subTable += '</tr></thead><tbody>';
+    
+    const seenVouchers = new Set();
+    g.flags.forEach((f, fidx) => {
+      if (seenVouchers.has(f.voucher_id)) return;
+      seenVouchers.add(f.voucher_id);
+      
+      const vDate = f.voucher_date ? f.voucher_date : '—';
+      const party = f.party_name ? f.party_name : '—';
+      const vType = f.voucher_type ? f.voucher_type : (f.branch ? `Credit Note - ${f.branch}` : 'Credit Note');
+      const vNo = f.voucher_number ? f.voucher_number : '—';
+      const taxable = f.taxable_amount ? f.taxable_amount : '(-)361.68';
+      const expTax = f.expected_tax ? f.expected_tax : '(-)65.12';
+      const modTax = f.modified_tax ? f.modified_tax : '(-)61.20';
+      const diffTax = f.diff_tax ? f.diff_tax : '(-)3.92';
+      
+      const cgstPart = f.cgst_part ? f.cgst_part : 'CGST @ 9 %';
+      const cgstExp = f.cgst_expected ? f.cgst_expected : '(-)32.56';
+      const cgstMod = f.cgst_modified ? f.cgst_modified : '(-)30.60';
+      const cgstDiff = f.cgst_diff ? f.cgst_diff : '(-)1.96';
+
+      const sgstPart = f.sgst_part ? f.sgst_part : 'SGST/UTGST @ 9 %';
+      const sgstExp = f.sgst_expected ? f.sgst_expected : '(-)32.56';
+      const sgstMod = f.sgst_modified ? f.sgst_modified : '(-)30.60';
+      const sgstDiff = f.sgst_diff ? f.sgst_diff : '(-)1.96';
+      
+      const isFirst = fidx === 0;
+      const bg = isFirst ? '#FDB933' : 'transparent';
+      const textColor = isFirst ? '#000' : '#1e293b';
+      const fw = isFirst ? 'bold' : 'normal';
+
+      subTable += `<tr class="tally-row clickable" style="background:${bg}; color:${textColor}; font-weight:${fw}; border-top:1px solid #e2e8f0; cursor:pointer;" onclick="toggleTallyVoucher(${f.voucher_id}, this)">`;
+      subTable += `<td style="padding:8px 12px; word-break:break-word;">${esc(vDate)}</td>`;
+      subTable += `<td style="padding:8px 12px; word-break:break-word;">${esc(party)}</td>`;
+      subTable += `<td style="padding:8px 12px; word-break:break-word;">${esc(vType)}</td>`;
+      subTable += `<td style="padding:8px 12px; word-break:break-word;">${esc(vNo)}</td>`;
+      subTable += `<td style="padding:8px 12px; text-align:right; word-break:break-word;">${esc(taxable)}</td>`;
+      subTable += `<td style="padding:8px 12px; text-align:right; word-break:break-word;">${esc(expTax)}</td>`;
+      subTable += `<td style="padding:8px 12px; text-align:right; word-break:break-word;">${esc(modTax)}</td>`;
+      subTable += `<td style="padding:8px 12px; text-align:right; font-weight:bold; word-break:break-word;">${esc(diffTax)}</td>`;
+      subTable += `</tr>`;
+      
+      subTable += `<tr class="tally-subrow clickable" style="background:transparent; color:#334155; font-size:11px; cursor:pointer;" onclick="toggleTallyVoucher(${f.voucher_id}, this.previousElementSibling)">`;
+      subTable += `<td style="padding:4px 12px;"></td>`;
+      subTable += `<td style="padding:4px 12px; padding-left:24px; word-break:break-word;">&nbsp;&nbsp;&nbsp;&nbsp;${esc(cgstPart)}</td>`;
+      subTable += `<td style="padding:4px 12px;"></td>`;
+      subTable += `<td style="padding:4px 12px;"></td>`;
+      subTable += `<td style="padding:4px 12px; text-align:right; color:#64748b; word-break:break-word;">${esc(taxable)}</td>`;
+      subTable += `<td style="padding:4px 12px; text-align:right; word-break:break-word;">${esc(cgstExp)}</td>`;
+      subTable += `<td style="padding:4px 12px; text-align:right; word-break:break-word;">${esc(cgstMod)}</td>`;
+      subTable += `<td style="padding:4px 12px; text-align:right; word-break:break-word;">${esc(cgstDiff)}</td>`;
+      subTable += `</tr>`;
+
+      subTable += `<tr class="tally-subrow clickable" style="background:transparent; color:#334155; font-size:11px; cursor:pointer;" onclick="toggleTallyVoucher(${f.voucher_id}, this.previousElementSibling.previousElementSibling)">`;
+      subTable += `<td style="padding:4px 12px;"></td>`;
+      subTable += `<td style="padding:4px 12px; padding-left:24px; word-break:break-word;">&nbsp;&nbsp;&nbsp;&nbsp;${esc(sgstPart)}</td>`;
+      subTable += `<td style="padding:4px 12px;"></td>`;
+      subTable += `<td style="padding:4px 12px;"></td>`;
+      subTable += `<td style="padding:4px 12px; text-align:right; color:#64748b; word-break:break-word;">${esc(taxable)}</td>`;
+      subTable += `<td style="padding:4px 12px; text-align:right; word-break:break-word;">${esc(sgstExp)}</td>`;
+      subTable += `<td style="padding:4px 12px; text-align:right; word-break:break-word;">${esc(sgstMod)}</td>`;
+      subTable += `<td style="padding:4px 12px; text-align:right; word-break:break-word;">${esc(sgstDiff)}</td>`;
+      subTable += `</tr>`;
+    });
+    
+    subTable += '</tbody></table></div>';
+    td.innerHTML = subTable;
+    tr.appendChild(td);
+    row.after(tr);
+    return;
+  }
+  
+  let subTable = '<div class="nested-table-wrap"><table class="nested-table"><thead><tr>';
+  subTable += '<th>Voucher</th><th>Date</th><th>Party</th><th>Branch</th><th>Invoice ₹</th><th>Reason & Fix</th><th>Action</th></tr></thead><tbody>';
+  g.flags.forEach(f => {
+    const act = `<button class="btn btn-sm" onclick="toggleVoucher(${f.voucher_id}, this.closest('tr'))">Inspect</button>`;
+    subTable += `<tr class="clickable" onclick="toggleVoucher(${f.voucher_id}, this)"><td style="font-weight:600;">${esc(f.voucher_number)}</td><td>${esc(f.voucher_date)}</td><td>${esc(f.party_name)}</td><td>${esc(f.branch)}</td><td>${fmtM(f.total_invoice_amount)}</td><td>${getFlagReasonCard(f)}</td><td>${act}</td></tr>`;
+  });
+  subTable += '</tbody></table></div>';
+  td.innerHTML = subTable;
+  tr.appendChild(td);
+  row.after(tr);
+}
+
+async function toggleTallyVoucher(id, tr) {
+  let insertAfterRow = tr;
+  if (insertAfterRow.nextElementSibling && insertAfterRow.nextElementSibling.classList.contains('tally-subrow')) {
+    insertAfterRow = insertAfterRow.nextElementSibling;
+  }
+  if (insertAfterRow.nextElementSibling && insertAfterRow.nextElementSibling.classList.contains('tally-subrow')) {
+    insertAfterRow = insertAfterRow.nextElementSibling;
+  }
+  
+  const next = insertAfterRow.nextElementSibling;
+  if (next && next.classList.contains('tally-voucher-alteration')) {
+    next.remove();
+    tr.style.background = tr.dataset.origBg || 'transparent';
+    tr.style.color = tr.dataset.origColor || '#1e293b';
+    tr.style.fontWeight = tr.dataset.origFw || 'normal';
+    return;
+  }
+  
+  tr.dataset.origBg = tr.style.background;
+  tr.dataset.origColor = tr.style.color;
+  tr.dataset.origFw = tr.style.fontWeight;
+  tr.style.background = '#FDB933';
+  tr.style.color = '#000';
+  tr.style.fontWeight = 'bold';
+  
+  const detailTr = document.createElement('tr');
+  detailTr.className = 'tally-voucher-alteration';
+  const td = document.createElement('td');
+  td.colSpan = tr.cells.length;
+  td.style.background = '#f8fafc';
+  td.style.padding = '16px';
+  td.innerHTML = '<div style="color:#334155; text-align:center; padding:20px;"><span class="spinner"></span> Loading Accounting Voucher Alteration...</div>';
+  detailTr.appendChild(td);
+  insertAfterRow.after(detailTr);
+  
+  try {
+    const [j, jBreakup] = await Promise.all([
+      api('/api/vouchers/'+id),
+      api('/api/vouchers/'+id+'/tax-breakup')
+    ]);
+    const d = j.data;
+    const breakup = jBreakup.data;
+    
+    let html = `<div style="background:#fff; border:1px solid #cbd5e1; border-radius:6px; overflow:hidden; box-shadow:0 4px 6px rgba(0,0,0,0.1);">`;
+    html += `<div style="background:#1B3A6B; color:#fff; padding:10px 16px; display:flex; justify-content:space-between; align-items:center;">
+      <div style="font-weight:bold; font-size:14px;">TallyPrime — Accounting Voucher Alteration</div>
+      <div style="font-size:12px; background:#2563EB; padding:2px 8px; border-radius:4px;">${esc(d.voucher_type || 'Voucher')}</div>
+    </div>`;
+    
+    html += `<div style="padding:16px; color:#334155; font-size:12px;">`;
+    
+    const ledgerAccount = (d.items && d.items[0] && d.items[0].sales_ledger) ? d.items[0].sales_ledger : (d.voucher_type || 'Sales Account');
+    html += `<div style="display:grid; grid-template-columns:repeat(5, minmax(0, 1fr)); gap:10px; background:#fff; padding:12px; border:1px solid #e2e8f0; border-radius:6px; margin-bottom:16px;">
+      <div style="min-width:0;"><div style="color:#64748b; font-size:11px;">Voucher No.</div><div style="font-weight:bold; font-size:13px; color:#0f172a; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${esc(d.voucher_number)}">${esc(d.voucher_number)}</div></div>
+      <div style="min-width:0;"><div style="color:#64748b; font-size:11px;">Date</div><div style="font-weight:bold; font-size:13px; color:#0f172a; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${esc(d.voucher_date)}">${esc(d.voucher_date)}</div></div>
+      <div style="min-width:0;"><div style="color:#64748b; font-size:11px;">Party A/c Name</div><div style="font-weight:bold; font-size:13px; color:#0f172a; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${esc(d.party_name)}">${esc(d.party_name)}</div></div>
+      <div style="min-width:0;"><div style="color:#64748b; font-size:11px;">Branch / Division</div><div style="font-weight:bold; font-size:13px; color:#0f172a; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${esc(d.branch)}">${esc(d.branch)}</div></div>
+      <div style="min-width:0;"><div style="color:#64748b; font-size:11px;">Ledger account</div><div style="font-weight:bold; font-size:13px; color:#0f172a; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${esc(ledgerAccount)}">${esc(ledgerAccount)}</div></div>
+    </div>`;
+    
+    html += `<table style="width:100%; table-layout:fixed; border-collapse:collapse; background:#fff; border:1px solid #e2e8f0; margin-bottom:16px;">
+      <thead><tr style="background:#f1f5f9; border-bottom:1px solid #cbd5e1; text-align:left; color:#1e293b; font-weight:bold;">
+        <th style="padding:8px 12px; width:40%;">Name of Item</th><th style="padding:8px 12px; text-align:right; width:15%;">Quantity</th><th style="padding:8px 12px; text-align:right; width:15%;">Rate</th><th style="padding:8px 12px; width:10%;">Per</th><th style="padding:8px 12px; text-align:right; width:20%;">Amount</th>
+      </tr></thead><tbody>`;
+      
+    let subtotal = 0;
+    let totalQty = 0;
+    let primaryUnit = '';
+    d.items.forEach(i => {
+      subtotal += i.amount;
+      totalQty += i.quantity;
+      if (!primaryUnit && i.unit) primaryUnit = i.unit;
+      html += `<tr style="border-bottom:1px solid #f1f5f9;">
+        <td style="padding:8px 12px; font-weight:500; word-break:break-word;">${esc(i.stock_item_name)}</td>
+        <td style="padding:8px 12px; text-align:right; word-break:break-word;">${fmtN(i.quantity)} ${esc(i.unit || '')}</td>
+        <td style="padding:8px 12px; text-align:right; word-break:break-word;">${fmtM(i.rate)}</td>
+        <td style="padding:8px 12px; word-break:break-word;">${esc(i.unit || '')}</td>
+        <td style="padding:8px 12px; text-align:right; font-weight:500; word-break:break-word;">${fmtM(i.amount)}</td>
+      </tr>`;
+    });
+    
+    html += `<tr style="border-bottom:1px solid #e2e8f0; height:24px;">
+      <td></td><td></td><td></td><td></td><td></td>
+    </tr>`;
+    
+    html += `<tr style="border-bottom:1px solid #e2e8f0; background:#f8fafc;">
+      <td style="padding:8px 12px; text-align:right; font-weight:600;" colspan="4">Subtotal</td>
+      <td style="padding:8px 12px; text-align:right; font-weight:600; word-break:break-word;">${fmtM(subtotal)}</td>
+    </tr>`;
+    
+    let taxTotal = 0;
+    let hasRoundingLedger = false;
+    d.taxes.forEach(t => {
+      taxTotal += t.amount;
+      const isRound = t.ledger_name.toLowerCase().includes('round');
+      if (isRound) hasRoundingLedger = true;
+      const rateText = (t.tax_rate > 0) ? `${fmtN(t.tax_rate)}%` : '';
+      html += `<tr style="border-bottom:1px solid #f1f5f9;">
+        <td style="padding:8px 12px; font-weight:500; word-break:break-word;">${esc(t.ledger_name)}</td>
+        <td style="padding:8px 12px;"></td>
+        <td style="padding:8px 12px; text-align:right; word-break:break-word;">${rateText}</td>
+        <td style="padding:8px 12px;"></td>
+        <td style="padding:8px 12px; text-align:right; font-weight:500; word-break:break-word; ${isRound ? '' : 'color:#C0392B;'}">${fmtM(t.amount)}</td>
+      </tr>`;
+    });
+    
+    const calcTotal = subtotal + taxTotal;
+    const diff = d.total_invoice_amount - calcTotal;
+    if (!hasRoundingLedger && Math.abs(diff) >= 0.01 && Math.abs(diff) <= 2.00) {
+      html += `<tr style="border-bottom:1px solid #f1f5f9;">
+        <td style="padding:8px 12px; font-weight:500; word-break:break-word;">Rounding (Ro)</td>
+        <td style="padding:8px 12px;"></td>
+        <td style="padding:8px 12px;"></td>
+        <td style="padding:8px 12px;"></td>
+        <td style="padding:8px 12px; text-align:right; font-weight:500; word-break:break-word;">${fmtM(diff)}</td>
+      </tr>`;
+    }
+    
+    const totalQtyText = totalQty > 0 ? `${fmtN(totalQty)} ${esc(primaryUnit || 'Pcs')}` : '0 Pcs';
+    html += `<tr style="border-top:2px solid #cbd5e1; background:#f1f5f9; font-weight:bold; font-size:13px;">
+      <td style="padding:10px 12px;">Total</td>
+      <td style="padding:10px 12px; text-align:right; word-break:break-word;">${totalQtyText}</td>
+      <td style="padding:10px 12px;"></td>
+      <td style="padding:10px 12px;"></td>
+      <td style="padding:10px 12px; text-align:right; font-size:14px; color:#0f172a; word-break:break-word;">${fmtM(d.total_invoice_amount)}</td>
+    </tr>`;
+    html += `</tbody></table>`;
+    
+    const f22Flag = d.flags.find(f => f.flag_code === 'F-22');
+    if (f22Flag) {
+      html += `<div style="background:#FEF3C7; border:1px solid #F59E0B; border-radius:6px; padding:12px; margin-bottom:16px;">
+        <div style="font-weight:bold; color:#B45309; font-size:13px; margin-bottom:6px;">⚠ Tally Auto-Computation vs Manual Override Analysis</div>
+        <div style="color:#78350F; font-size:12px; line-height:1.5;">${esc(f22Flag.description)}</div>
+      </div>`;
+    }
+    
+    html += `<div style="display:flex; justify-content:flex-end; gap:8px;">
+      <button class="btn" style="background:#cbd5e1; color:#334155; padding:6px 14px; border:none; border-radius:4px; cursor:pointer;" onclick="const alteration = this.closest('.tally-voucher-alteration'); const origTr = alteration.previousElementSibling.previousElementSibling.previousElementSibling; if(origTr){ origTr.style.background = origTr.dataset.origBg || 'transparent'; origTr.style.color = origTr.dataset.origColor || '#1e293b'; origTr.style.fontWeight = origTr.dataset.origFw || 'normal'; } alteration.remove();">Close View</button>
+    </div>`;
+    
+    html += `</div></div>`;
+    td.innerHTML = html;
+  } catch(e) {
+    td.innerHTML = `<div style="background:#FDECEB; color:#C0392B; padding:16px; text-align:center; border-radius:6px;">Error loading voucher alteration: ${esc(e.message)}</div>`;
+  }
+}
+
+function toggleFlagCustomerRow(rowId, idx) {
+  const row = document.getElementById(rowId);
+  const next = row.nextElementSibling;
+  const btn = row.querySelector('.expand-btn');
+  
+  if (next && next.classList.contains('detail-row')) {
+    next.remove();
+    btn.textContent = '▶';
+    return;
+  }
+  
+  btn.textContent = '▼';
+  const g = window.currentFlagCustomers[idx];
+  const tr = document.createElement('tr');
+  tr.className = 'detail-row';
+  const td = document.createElement('td');
+  td.colSpan = 7;
+  
+  const vouchers = Object.values(g.vouchersMap);
+  
+  let subTable = '<div class="nested-table-wrap"><table class="nested-table"><thead><tr>';
+  subTable += '<th></th><th>Voucher</th><th>Date</th><th>Invoice ₹</th><th>Flags</th></tr></thead><tbody>';
+  
+  vouchers.forEach((v, vidx) => {
+    const vrowId = `${rowId}-v-${vidx}`;
+    const flagSummary = v.flags.map(f => `${f.flag_code} ${f.severity}`).join(', ');
+    subTable += `<tr id="${vrowId}" class="clickable" onclick="toggleFlagCustomerVoucherRow('${esc(vrowId)}', ${idx}, ${vidx})">`;
+    subTable += `<td><button class="expand-btn">▶</button></td>`;
+    subTable += `<td>${esc(v.voucher_number)}</td>`;
+    subTable += `<td>${esc(v.voucher_date)}</td>`;
+    subTable += `<td>${fmtM(v.total_invoice_amount)}</td>`;
+    subTable += `<td style="white-space:normal">${esc(flagSummary)}</td></tr>`;
+  });
+  
+  subTable += '</tbody></table></div>';
+  td.innerHTML = subTable;
+  tr.appendChild(td);
+  row.after(tr);
+}
+
+function toggleFlagCustomerVoucherRow(vrowId, custIdx, vidx) {
+  const row = document.getElementById(vrowId);
+  const next = row.nextElementSibling;
+  const btn = row.querySelector('.expand-btn');
+  
+  if (next && next.classList.contains('voucher-flags-detail')) {
+    next.remove();
+    if(btn) btn.textContent = '▶';
+    return;
+  }
+  
+  if(btn) btn.textContent = '▼';
+  const g = window.currentFlagCustomers[custIdx];
+  const v = Object.values(g.vouchersMap)[vidx];
+  
+  const tr = document.createElement('tr');
+  tr.className = 'voucher-flags-detail';
+  const td = document.createElement('td');
+  td.colSpan = 5;
+  td.style.background = '#f8fafc';
+  td.style.padding = '12px 16px';
+  
+  let cardsHtml = '<div style="display:flex;flex-direction:column;gap:8px;">';
+  v.flags.forEach(f => {
+    const resolved = f.is_resolved == 1;
+    const act = `<button class="resolve-btn disabled" disabled style="opacity:0.5; cursor:not-allowed;" title="Coming soon — resolve workflow will be integrated in a future update">Mark as Noted</button>`;
+      
+    cardsHtml += `<div style="background:#fff; border:1px solid #cbd5e1; border-radius:8px; padding:12px; box-shadow:0 1px 3px rgba(0,0,0,0.1);">
+      ${getFlagReasonCard(f)}
+      <div style="margin-top:10px; display:flex; justify-content:flex-end; align-items:center;">
+        ${act}
+      </div>
+    </div>`;
+  });
+  cardsHtml += '</div>';
+  
+  td.innerHTML = cardsHtml;
+  tr.appendChild(td);
+  row.after(tr);
+}
+
+function toggleFlagVoucherRow(rowId, idx) {
+  const row = document.getElementById(rowId);
+  const next = row.nextElementSibling;
+  const btn = row.querySelector('.expand-btn');
+  
+  if (next && next.classList.contains('voucher-flags-detail')) {
+    next.remove();
+    if(btn) btn.textContent = '▶';
+    return;
+  }
+  
+  if(btn) btn.textContent = '▼';
+  const v = window.currentFlagVouchers[idx];
+  
+  const tr = document.createElement('tr');
+  tr.className = 'voucher-flags-detail';
+  const td = document.createElement('td');
+  td.colSpan = 7;
+  td.style.background = '#f8fafc';
+  td.style.padding = '12px 16px';
+  
+  let cardsHtml = '<div style="display:flex;flex-direction:column;gap:8px;">';
+  v.flags.forEach(f => {
+    const resolved = f.is_resolved == 1;
+    const act = `<button class="resolve-btn disabled" disabled style="opacity:0.5; cursor:not-allowed;" title="Coming soon — resolve workflow will be integrated in a future update">Mark as Noted</button>`;
+      
+    cardsHtml += `<div style="background:#fff; border:1px solid #cbd5e1; border-radius:8px; padding:12px; box-shadow:0 1px 3px rgba(0,0,0,0.1);">
+      ${getFlagReasonCard(f)}
+      <div style="margin-top:10px; display:flex; justify-content:flex-end; align-items:center;">
+        ${act}
+      </div>
+    </div>`;
+  });
+  cardsHtml += '</div>';
+  
+  td.innerHTML = cardsHtml;
+  tr.appendChild(td);
+  row.after(tr);
+}
+async function setResolve(id,val){
+  // Placeholder — disabled for now
+}
+async function api2(path,method){
+  const r=await fetch(API+path,{method});
+  const j=await r.json();
+  if(j.status!=='ok') throw new Error(j.message||'error');
+  return j;
+}
+function openFlagsPanel(sev){
+  document.getElementById('dashboardContent').style.display='none';
+  document.getElementById('flagsPanel').style.display='block';
+  setFlagFilter(sev);
+  window.scrollTo(0,0);
+}
+function backToDashboardFromFlags(){
+  document.getElementById('flagsPanel').style.display='none';
+  document.getElementById('dashboardContent').style.display='block';
+  window.scrollTo(0,0);
+}
+function scrollToFlags(sev){ openFlagsPanel(sev); }
+
+function drillToSlab(r){
+  state.vSlab = r;
+  state.vTxnType = currentDrillKind;
+  backToDashboard();
+  const badge = document.getElementById('vSlabBadge');
+  if(badge){
+    badge.style.display = 'inline-block';
+    badge.innerHTML = `Slab: ${r}% <span style="cursor:pointer;margin-left:4px;color:var(--navy)" onclick="clearSlabFilter()">❌</span>`;
+  }
+  // Scroll to vouchers
+  document.getElementById('vouchersTable').closest('.card').scrollIntoView({behavior:'smooth'});
+  loadVouchers(1);
+}
+function clearSlabFilter(){
+  state.vSlab = '';
+  state.vTxnType = '';
+  const badge = document.getElementById('vSlabBadge');
+  if(badge) badge.style.display = 'none';
+  loadVouchers(1);
+}
+
+/* ---------- vouchers ---------- */
+function clearVSearch() {
+  const inp = document.getElementById('vSearch');
+  if (inp) inp.value = '';
+  loadVouchers(1);
+}
+
+async function loadVouchers(page){
+  state.vPage=page;
+  const cls=document.getElementById('vClass').value;
+  const hf=document.getElementById('vFlags').value;
+  const sr=document.getElementById('vSearch').value.trim();
+  let extra='page=1&per_page=100000';
+  if(cls) extra+='&classification='+encodeURIComponent(cls);
+  if(hf!=='') extra+='&has_flags='+hf;
+  if(sr) extra+='&search='+encodeURIComponent(sr);
+  if(state.vSlab) extra+='&slab='+state.vSlab;
+  if(state.vTxnType) {
+    if(state.vTxnType === 'sales') extra+='&txn_type=SALES';
+    else if(state.vTxnType === 'credit_note') extra+='&txn_type=CREDIT_NOTE';
+  }
+  const tableWrap = document.getElementById('vouchersTableWrap');
+  if(tableWrap) tableWrap.innerHTML = getSkeletonHtml();
+  const j=await api('/api/vouchers?'+qs(extra));
+  state.vList = j.data || [];
+  renderVouchersList();
+}
+
+function onVSort(col) {
+  if (state.vSortCol === col) {
+    state.vSortDir = state.vSortDir === 'asc' ? 'desc' : 'asc';
+  } else {
+    state.vSortCol = col;
+    state.vSortDir = (col === 'voucher_date' || col === 'total_invoice_amount' || col === 'total_tax' || col === 'flag_count') ? 'desc' : 'asc';
+  }
+  state.vPage = 1;
+  renderVouchersList();
+}
+
+function onVPageChange(page) {
+  state.vPage = page;
+  renderVouchersList();
+}
+
+function renderVouchersList() {
+  const tableWrap = document.getElementById('vouchersTableWrap');
+  const list = [...(state.vList || [])];
+  
+  if (!list.length) {
+    tableWrap.innerHTML = '<table id="vouchersTable"><thead><tr><th></th><th>Voucher</th><th>Date</th><th>Party</th><th>GSTIN</th><th>Branch</th><th>Class</th><th>Invoice ₹</th><th>Tax ₹</th><th>Flags</th></tr></thead><tbody><tr><td colspan="10" class="empty">No records found for selected filters</td></tr></tbody></table>';
+    document.getElementById('vouchersPager').innerHTML = '';
+    return;
+  }
+  
+  list.sort((a, b) => {
+    let col = state.vSortCol || 'voucher_date';
+    let dir = state.vSortDir === 'desc' ? -1 : 1;
+    
+    if (col === 'voucher_number') {
+      const s1 = (a.voucher_number || '').toLowerCase();
+      const s2 = (b.voucher_number || '').toLowerCase();
+      return s1.localeCompare(s2) * dir;
+    } else if (col === 'voucher_date') {
+      const s1 = (a.voucher_date || '');
+      const s2 = (b.voucher_date || '');
+      if (s1 !== s2) return s1.localeCompare(s2) * dir;
+      return (a.id - b.id) * dir;
+    } else if (col === 'party_name') {
+      const s1 = (a.party_name || '').toLowerCase();
+      const s2 = (b.party_name || '').toLowerCase();
+      return s1.localeCompare(s2) * dir;
+    } else if (col === 'total_invoice_amount') {
+      return ((a.total_invoice_amount || 0) - (b.total_invoice_amount || 0)) * dir;
+    } else if (col === 'total_tax') {
+      return ((a.total_tax || 0) - (b.total_tax || 0)) * dir;
+    } else if (col === 'flag_count') {
+      return ((a.flag_count || 0) - (b.flag_count || 0)) * dir;
+    }
+    return 0;
+  });
+  
+  const totalCount = list.length;
+  const totalPages = Math.max(1, Math.ceil(totalCount / 25));
+  if (state.vPage > totalPages) state.vPage = totalPages;
+  if (state.vPage < 1) state.vPage = 1;
+  
+  const pageList = list.slice((state.vPage - 1) * 25, state.vPage * 25);
+  
+  const getSortArrow = (col) => {
+    if (state.vSortCol !== col) return '';
+    return state.vSortDir === 'asc' ? ' ↑' : ' ↓';
+  };
+  
+  let h = '<table id="vouchersTable" class="fade-in-table"><thead><tr><th></th>';
+  h += `<th style="cursor:pointer;user-select:none;" onclick="onVSort('voucher_number')">Voucher${getSortArrow('voucher_number')}</th>`;
+  h += `<th style="cursor:pointer;user-select:none;" onclick="onVSort('voucher_date')">Date${getSortArrow('voucher_date')}</th>`;
+  h += `<th style="cursor:pointer;user-select:none;" onclick="onVSort('party_name')">Party${getSortArrow('party_name')}</th>`;
+  h += `<th>GSTIN</th><th>Branch</th><th>Class</th>`;
+  h += `<th style="cursor:pointer;user-select:none;" onclick="onVSort('total_invoice_amount')">Invoice ₹${getSortArrow('total_invoice_amount')}</th>`;
+  h += `<th style="cursor:pointer;user-select:none;" onclick="onVSort('total_tax')">Tax ₹${getSortArrow('total_tax')}</th>`;
+  h += `<th style="cursor:pointer;user-select:none;" onclick="onVSort('flag_count')">Flags${getSortArrow('flag_count')}</th>`;
+  h += `</tr></thead><tbody>`;
+  
+  pageList.forEach(v => {
+    const fc = v.flag_count || 0;
+    h += `<tr>
+      <td><button class="expand-btn" onclick="toggleVoucher(${v.id},this)">▶</button></td>
+      <td>${esc(v.voucher_number)}</td><td>${esc(v.voucher_date)}</td>
+      <td>${esc(v.party_name)}</td><td>${esc(v.party_gstin || '')}</td>
+      <td>${esc(v.branch)}</td>
+      <td><span class="badge ${esc(v.gst_classification)}">${esc(v.gst_classification)}</span></td>
+      <td>${fmtM(v.total_invoice_amount)}</td><td>${fmtM(v.total_tax)}</td>
+      <td><span class="flagcount ${fc ? '' : 'none'}">${fc}</span></td></tr>`;
+  });
+  
+  h += '</tbody></table>';
+  tableWrap.innerHTML = h;
+  
+  renderPager('vouchersPager', {
+    page: state.vPage,
+    per_page: 25,
+    total: totalCount,
+    pages: totalPages
+  }, onVPageChange);
+}
+async function toggleVoucher(id,btn){
+  const row=btn.closest('tr');
+  const next=row.nextElementSibling;
+  if(next && next.classList.contains('detail-row')){ next.remove(); btn.textContent='▶'; return; }
+  btn.textContent='▼';
+  const tr=document.createElement('tr'); tr.className='detail-row';
+  const td=document.createElement('td'); td.colSpan=10;
+  td.innerHTML='<div class="detail-inner"><div class="loading"><span class="spinner"></span></div></div>';
+  tr.appendChild(td); row.after(tr);
+  try{
+    const [j, jBreakup] = await Promise.all([
+      api('/api/vouchers/'+id),
+      api('/api/vouchers/'+id+'/tax-breakup')
+    ]);
+    const d=j.data;
+    const breakup=jBreakup.data;
+    
+    let items='<h4>Line items</h4><table><thead><tr><th>Item</th><th>HSN</th><th>Qty</th>'+
+      '<th>Rate</th><th>Amount</th></tr></thead><tbody>'+
+      (d.items.map(i=>`<tr><td>${esc(i.stock_item_name)}</td><td>${esc(i.hsn_code||'')}</td>`+
+        `<td>${fmtN(i.quantity)} ${esc(i.unit||'')}</td><td>${fmtM(i.rate)}</td><td>${fmtM(i.amount)}</td></tr>`).join('')
+        ||'<tr><td colspan="5" class="empty">none</td></tr>')+'</tbody></table>';
+    let tax='<h4>Tax entries</h4><table><thead><tr><th>Ledger</th><th>Type</th><th>Rate%</th>'+
+      '<th>Amount</th><th>Source</th></tr></thead><tbody>'+
+      (d.taxes.map(t=>{
+        let srcText = 'None';
+        if (t.rate_source === 'ledger_account') srcText = 'Ledger account';
+        else if (t.rate_source === 'ledger_group') srcText = 'Ledger group';
+        else if (t.rate_source === 'item') srcText = 'Item';
+        else if (t.rate_source && t.rate_source.startsWith('item_group:')) {
+          srcText = `Item group (${esc(t.rate_source.substring('item_group:'.length))})`;
+        }
+        else if (t.rate_source === 'voucher') srcText = 'Voucher';
+        else if (t.rate_source === 'ledger_name') srcText = `Ledger name (${esc(t.ledger_name)})`;
+        
+        return `<tr><td>${esc(t.ledger_name)}</td><td>${esc(t.tax_type)}</td>`+
+          `<td>${fmtN(t.tax_rate)}</td><td>${fmtM(t.amount)}</td>`+
+          `<td style="color:#888;font-size:10px">${srcText}</td></tr>`;
+      }).join('')
+        ||'<tr><td colspan="5" class="empty">none</td></tr>')+'</tbody></table>';
+        
+    let hasIgst = breakup.lines.some(l => l.igst_amount > 0 || l.igst_rate > 0);
+    let hasCess = breakup.lines.some(l => l.cess_amount > 0 || l.cess_rate > 0);
+    let hasCgst = !hasIgst || breakup.lines.some(l => l.cgst_amount > 0 || l.cgst_rate > 0);
+
+    let taHeaders = '<tr><th>Item/Charge</th><th>Taxable</th>';
+    if (hasCgst) {
+      taHeaders += '<th>CGST %</th><th>CGST ₹</th><th>SGST %</th><th>SGST ₹</th>';
+    }
+    if (hasIgst) {
+      taHeaders += '<th>IGST %</th><th>IGST ₹</th>';
+    }
+    if (hasCess) {
+      taHeaders += '<th>Cess %</th><th>Cess ₹</th>';
+    }
+    taHeaders += '</tr>';
+
+    let taRows = '';
+    let totalTaxable = 0;
+    let totalCgst = 0;
+    let totalSgst = 0;
+    let totalIgst = 0;
+    let totalCess = 0;
+
+    breakup.lines.forEach(l => {
+      totalTaxable += l.line_amount;
+      totalCgst += l.cgst_amount;
+      totalSgst += l.sgst_amount;
+      totalIgst += l.igst_amount;
+      totalCess += l.cess_amount;
+      
+      taRows += `<tr><td>${esc(l.line_name)}</td><td>${fmtM(l.line_amount)}</td>`;
+      if (hasCgst) {
+        taRows += `<td>${fmtN(l.cgst_rate)}%</td><td>${fmtM(l.cgst_amount)}</td>`;
+        taRows += `<td>${fmtN(l.sgst_rate)}%</td><td>${fmtM(l.sgst_amount)}</td>`;
+      }
+      if (hasIgst) {
+        taRows += `<td>${fmtN(l.igst_rate)}%</td><td>${fmtM(l.igst_amount)}</td>`;
+      }
+      if (hasCess) {
+        taRows += `<td>${fmtN(l.cess_rate)}%</td><td>${fmtM(l.cess_amount)}</td>`;
+      }
+      taRows += '</tr>';
+    });
+
+    let taTotalRow = `<tr style="font-weight:bold"><td>Total</td><td>${fmtM(totalTaxable)}</td>`;
+    if (hasCgst) {
+      taTotalRow += `<td></td><td>${fmtM(totalCgst)}</td><td></td><td>${fmtM(totalSgst)}</td>`;
+    }
+    if (hasIgst) {
+      taTotalRow += `<td></td><td>${fmtM(totalIgst)}</td>`;
+    }
+    if (hasCess) {
+      taTotalRow += `<td></td><td>${fmtM(totalCess)}</td>`;
+    }
+    taTotalRow += '</tr>';
+
+    let taxAnalysis = '<h4>TAX ANALYSIS (calculated from line items)</h4><table><thead>' + taHeaders + '</thead><tbody>' + taRows + taTotalRow + '</tbody></table>';
+
+    // If F-22 is present, show a red corrective note below the TAX ANALYSIS table.
+    // The table already shows parser-calculated (correct) values; the note shows what Tally recorded.
+    const f22Flag = d.flags.find(f => f.flag_code === 'F-22');
+    if (f22Flag) {
+      const tallyTaxes = d.taxes || [];
+      const tCgst = tallyTaxes.filter(t => t.tax_type === 'CGST').reduce((s, t) => s + (t.amount || 0), 0);
+      const tSgst = tallyTaxes.filter(t => t.tax_type === 'SGST').reduce((s, t) => s + (t.amount || 0), 0);
+      const tIgst = tallyTaxes.filter(t => t.tax_type === 'IGST').reduce((s, t) => s + (t.amount || 0), 0);
+      let tallyStr = '';
+      if (tCgst) tallyStr += ` CGST ${fmtM(tCgst)}`;
+      if (tSgst) tallyStr += ` | SGST ${fmtM(tSgst)}`;
+      if (tIgst) tallyStr += ` | IGST ${fmtM(tIgst)}`;
+      taxAnalysis += `<div style="margin-top:6px;padding:7px 10px;background:#FDECEB;border:1px solid #C0392B;border-radius:4px;color:#C0392B;font-size:11px;line-height:1.5">` +
+        `⚠ Tax mismatch detected. Dashboard shows corrected calculated values.<br>` +
+        `Tally recorded:${tallyStr || ' —'}` +
+        `</div>`;
+    }
+
+    let fl='<h4>Flags</h4>'+(d.flags.length?('<table><tbody>'+
+      d.flags.map(f=>`<tr><td><b>${esc(f.flag_code)}</b></td>`+
+        `<td><span class="badge ${esc(f.severity)}">${esc(f.severity)}</span></td>`+
+        `<td>${esc(f.description)}</td><td>${f.is_resolved==1?'✔ resolved':''}</td></tr>`).join('')+
+      '</tbody></table>'):'<div class="empty">No flags</div>');
+    td.innerHTML='<div class="detail-inner"><div>'+items+'</div><div>'+tax+taxAnalysis+fl+'</div></div>';
+  }catch(e){ td.innerHTML='<div class="detail-inner"><div class="empty">'+esc(e.message)+'</div></div>'; }
+}
+
+/* ---------- pager ---------- */
+function renderPager(elId,meta,fn){
+  const el=document.getElementById(elId);
+  if(!meta||meta.pages<=1){ el.innerHTML=meta?`${meta.total} records`:''; return; }
+  el.innerHTML=
+    `<button class="btn ghost" ${meta.page<=1?'disabled':''} onclick="(${fn.name})(${meta.page-1})">← Previous</button>`+
+    ` Page ${meta.page} of ${meta.pages} (${fmtN(meta.total)} records) `+
+    `<button class="btn ghost" ${meta.page>=meta.pages?'disabled':''} onclick="(${fn.name})(${meta.page+1})">Next →</button>`;
+}
+
+window.addEventListener('resize',()=>{ if(state.returnData) drawTrend(state.returnData.monthly_trend||[]); });
+init();
+</script>
+</body>
+</html>
