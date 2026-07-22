@@ -670,7 +670,8 @@ def _get_register_data(conn, where, params, classification=None, txn_type=None):
     sql = f"""SELECT v.id, v.voucher_number, v.voucher_date, v.party_name,
                      v.party_gstin, v.place_of_supply, v.branch,
                      v.gst_classification, v.txn_type, v.total_invoice_amount,
-                     v.original_invoice_no, v.original_invoice_date
+                     v.original_invoice_no, v.original_invoice_date,
+                     v.voucher_type, v.company_name
               FROM vouchers v
               WHERE {where}"""
     sql_params = list(params)
@@ -802,6 +803,9 @@ def _get_register_data(conn, where, params, classification=None, txn_type=None):
             register_rows.append({
                 "voucher_id":       vid,
                 "type":             vch_type,
+                "voucher_type":     r["voucher_type"] or "",
+                "branch":           r["branch"] or "",
+                "company_name":     r["company_name"] or "",
                 "party_gstin":      gst_no,
                 "party_name":       billing_party,
                 "description":      description,
@@ -827,6 +831,9 @@ def _get_register_data(conn, where, params, classification=None, txn_type=None):
             register_rows.append({
                 "voucher_id":       vid,
                 "type":             vch_type,
+                "voucher_type":     r["voucher_type"] or "",
+                "branch":           r["branch"] or "",
+                "company_name":     r["company_name"] or "",
                 "party_gstin":      gst_no,
                 "party_name":       billing_party,
                 "description":      "",

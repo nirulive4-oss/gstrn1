@@ -386,7 +386,21 @@ def find_company_name(path):
 def classify(txn_type, gstin_type, party_gstin, place_of_supply,
              supplier_state, voucher_type, total, total_gst, item_rates):
     """Return a gst_classification value valid for the schema CHECK."""
-    registered = (gstin_type or "").upper() not in UNREGISTERED and bool(party_gstin)
+    registration = (gstin_type or "").strip().upper()
+    has_gstin = (
+        bool(party_gstin)
+        and party_gstin.strip().lower() not in {
+            "",
+            "na",
+            "n/a",
+            "not applicable",
+            "0"
+        }
+    )
+    if registration == "":
+        registered = has_gstin
+    else:
+        registered = has_gstin and registration not in UNREGISTERED
 
     # Credit notes route to CDN tables (9B/9C) by registration; we still
     # store a schema-valid classification but return-view filters on txn_type.
@@ -411,7 +425,7 @@ def classify(txn_type, gstin_type, party_gstin, place_of_supply,
     return "B2C_SMALL"
 
 
-def parse_voucher(el, company_name=""):
+def parse_voucher(el, company_name="", ledger_master=None):
     """Turn one <VOUCHER> element into dicts: (voucher, items, taxes)."""
     raw_date = text(el, "DATE")
     if len(raw_date) == 8 and raw_date.isdigit():
@@ -838,7 +852,18 @@ def parse_voucher(el, company_name=""):
                 })
     total_gst = sum(t["amount"] for t in taxes)
 
+    party_name_val = text(el, "PARTYNAME") or text(el, "PARTYLEDGERNAME") or party_ledger_name or text(el, "BASICBUYERNAME") or "(unknown)"
     gstin_type = text(el, "GSTREGISTRATIONTYPE")
+
+    # Ledger Master fallback for missing GST details
+    if ledger_master and party_name_val != "(unknown)":
+        pnu = party_name_val.strip().upper()
+        lm_data = ledger_master.get(pnu)
+        if lm_data:
+            if not party_gstin and lm_data.get("gstin"):
+                party_gstin = lm_data["gstin"]
+            if not gstin_type and lm_data.get("regtype"):
+                gstin_type = lm_data["regtype"]
 
     voucher = {
         "voucher_number": text(el, "VOUCHERNUMBER"),
@@ -846,7 +871,7 @@ def parse_voucher(el, company_name=""):
         "voucher_type": voucher_type,
         "txn_type": txn_type,
         "branch": branch or "(unknown)",
-        "party_name": text(el, "PARTYNAME") or text(el, "PARTYLEDGERNAME") or party_ledger_name or text(el, "BASICBUYERNAME") or "(unknown)",
+        "party_name": party_name_val,
         "party_gstin": party_gstin or None,
         "gstin_type": gstin_type,
         "place_of_supply": place_of_supply,
@@ -956,6 +981,14 @@ V_COLS = ["voucher_number", "voucher_date", "voucher_type", "txn_type",
 
 def import_xml(conn, path, month=None):
     company_name = find_company_name(path)
+    
+    ledger_master = {}
+    try:
+        for r in conn.execute("SELECT ledger_name, party_gstin, party_regtype FROM ledger_duty_head").fetchall():
+            ledger_master[r[0].strip().upper()] = {"gstin": r[1] or "", "regtype": r[2] or ""}
+    except Exception:
+        pass
+        
     insert_v = (f"INSERT OR IGNORE INTO vouchers ({','.join(V_COLS)}) "
                 f"VALUES ({','.join('?' * len(V_COLS))})")
     parsed = inserted = skipped_month = 0
@@ -1020,7 +1053,7 @@ def import_xml(conn, path, month=None):
         vtype = text(el, "VOUCHERTYPENAME").upper()
         if not any(k in vtype for k in ("SALES", "CREDIT NOTE", "DAMAGE")):
             continue
-        v, items, taxes, item_taxes = parse_voucher(el, company_name)
+        v, items, taxes, item_taxes = parse_voucher(el, company_name, ledger_master)
         parsed += 1
         if parsed % 50 == 0:
             pct = int(parsed * 100 / total_vouchers) if total_vouchers > 0 else 100
@@ -1670,7 +1703,15 @@ def import_ledger_master(conn, path, replace=True):
         conn.execute("ALTER TABLE ledger_duty_head ADD COLUMN hsn_code TEXT")
     if replace:
         conn.execute("DELETE FROM ledger_duty_head")
-    conn.executemany("INSERT OR REPLACE INTO ledger_duty_head VALUES (?,?,?,?,?)", rows)
+    conn.executemany("""
+        INSERT INTO ledger_duty_head (ledger_name, gst_duty_head, party_gstin, party_regtype, hsn_code)
+        VALUES (?,?,?,?,?)
+        ON CONFLICT(ledger_name) DO UPDATE SET
+            gst_duty_head = COALESCE(excluded.gst_duty_head, ledger_duty_head.gst_duty_head),
+            party_gstin = COALESCE(excluded.party_gstin, ledger_duty_head.party_gstin),
+            party_regtype = COALESCE(excluded.party_regtype, ledger_duty_head.party_regtype),
+            hsn_code = COALESCE(excluded.hsn_code, ledger_duty_head.hsn_code)
+    """, rows)
     conn.commit()
     n_dh = sum(1 for r in rows if r[1])
     print(f"Ledger master: {len(rows):,} ledgers ({n_dh} with a GST duty head).")

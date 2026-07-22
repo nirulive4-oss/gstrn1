@@ -179,75 +179,72 @@ canvas{max-width:100%}
   padding: 9px 12px;
   font-size: 12.5px;
 }
-.register-table th:nth-child(1),
-.register-table td:nth-child(1) {
-  position: sticky;
-  left: 0px;
-  min-width: 75px;
-  max-width: 75px;
-  width: 75px;
-}
-.register-table th:nth-child(2),
-.register-table td:nth-child(2) {
-  position: sticky;
-  left: 75px;
-  min-width: 70px;
-  max-width: 70px;
-  width: 70px;
-}
-.register-table th:nth-child(3),
-.register-table td:nth-child(3) {
-  position: sticky;
-  left: 145px;
-  min-width: 155px;
-  max-width: 155px;
-  width: 155px;
-}
-.register-table th:nth-child(4),
-.register-table td:nth-child(4) {
-  position: sticky;
-  left: 300px;
-  min-width: 240px;
-  max-width: 240px;
-  width: 240px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.register-table thead th:nth-child(1),
-.register-table thead th:nth-child(2),
-.register-table thead th:nth-child(3),
-.register-table thead th:nth-child(4) {
-  z-index: 25 !important;
-}
-.register-table td:nth-child(1),
-.register-table td:nth-child(2),
-.register-table td:nth-child(3),
-.register-table td:nth-child(4) {
-  z-index: 10;
-  background-color: #fff !important;
-}
-.register-table th:nth-child(4),
-.register-table td:nth-child(4) {
-  box-shadow: 3px 0 6px -2px rgba(0,0,0,0.15) !important;
-}
-.register-table tr:hover td:nth-child(1),
-.register-table tr:hover td:nth-child(2),
-.register-table tr:hover td:nth-child(3),
-.register-table tr:hover td:nth-child(4) {
+.register-table tr:hover td {
   background-color: #F7FAFF !important;
 }
-.register-table tr.total-row td:nth-child(1),
-.register-table tr.total-row td:nth-child(2),
-.register-table tr.total-row td:nth-child(3) {
+.register-table tr.total-row td {
   background-color: #EBF1F9 !important;
   box-shadow: 2px 0 5px rgba(0,0,0,0.06);
 }
-.register-table thead th:nth-child(1),
-.register-table thead th:nth-child(2),
-.register-table thead th:nth-child(3) {
-  z-index: 12;
-  box-shadow: 2px 0 5px rgba(0,0,0,0.15);
+.col-selector-popover {
+  position: absolute;
+  background: rgba(255, 255, 255, 0.98);
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  box-shadow: 0 10px 20px rgba(0,0,0,0.12);
+  z-index: 1000;
+  display: none;
+  padding: 12px;
+  min-width: 220px;
+  max-width: 260px;
+  max-height: 350px;
+  overflow-y: auto;
+  font-family: inherit;
+}
+.col-selector-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+  border-bottom: 1px solid #e2e8f0;
+  padding-bottom: 6px;
+}
+.col-selector-header span {
+  font-weight: bold;
+  font-size: 12px;
+  color: var(--navy);
+}
+.col-selector-header a {
+  font-size: 11px;
+  color: #2563eb;
+  text-decoration: none;
+  cursor: pointer;
+}
+.col-selector-header a:hover {
+  text-decoration: underline;
+}
+.col-selector-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.col-selector-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: #334155;
+  cursor: pointer;
+  padding: 3px 6px;
+  border-radius: 4px;
+  transition: background-color 0.15s;
+}
+.col-selector-item:hover {
+  background-color: #f1f5f9;
+}
+.col-selector-item input {
+  cursor: pointer;
+  margin: 0;
 }
 </style>
 </head>
@@ -483,6 +480,20 @@ const state = {gstin:'', branch:'', month:'', flagFilter:'all', flagPage:1, vPag
 const fmtN = n => (n==null?'—':Number(n).toLocaleString('en-IN'));
 const fmtM = n => (n==null?'—':'₹'+Number(n).toLocaleString('en-IN',{maximumFractionDigits:2}));
 const esc = s => (s==null?'':String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c])));
+const formatBranchDisplay = bVal => {
+  if (!bVal) return '';
+  const clean = bVal.trim();
+  if (clean === 'SRG APPARELS LIMITED (PROCESSING DIVISION)') return 'Processing';
+  if (clean === 'SRG APPARELS LIMITED (SPINNING DIVISION)') return 'Spinning';
+  if (clean === 'SRG APPARELS LIMITED (APPARELS DIVISION)') return 'Apparels';
+  
+  if (clean.includes('PROCESSING DIVISION')) return 'Processing';
+  if (clean.includes('SPINNING DIVISION')) return 'Spinning';
+  if (clean.includes('APPARELS DIVISION')) return 'Apparels';
+  if (clean === 'SRG APPARELS LIMITED') return 'Apparels';
+  
+  return clean;
+};
 
 function getSkeletonHtml() {
   let h = '<div class="skeleton-container">';
@@ -552,7 +563,7 @@ async function loadBranchesAndPeriods(){
   ]);
   const sb=document.getElementById('selBranch');
   sb.innerHTML = '<option value="">🏢 All Branches — Consolidated</option>' +
-    b.data.map(x=>`<option value="${esc(x.branch)}">${esc(x.branch)} (${x.count})</option>`).join('');
+    b.data.map(x=>`<option value="${esc(x.branch)}">${esc(formatBranchDisplay(x.branch))} (${x.count})</option>`).join('');
   state.branch='';
   const sm=document.getElementById('selMonth');
   sm.innerHTML = p.data.map(x=>`<option value="${esc(x.period)}">${esc(x.label)}</option>`).join('');
@@ -652,7 +663,7 @@ async function loadSummary(){
   // branch table
   const tb=document.querySelector('#branchTable tbody');
   tb.innerHTML = d.branches.map(b=>
-    `<tr><td><span class="clickable" onclick="pickBranch('${esc(b.branch)}')">${esc(b.branch)}</span></td>`+
+    `<tr><td><span class="clickable" onclick="pickBranch('${esc(b.branch)}')">${esc(formatBranchDisplay(b.branch))}</span></td>`+
     `<td>${fmtN(b.invoices)}</td><td>${fmtM(b.total_value)}</td><td>${fmtM(b.total_tax)}</td></tr>`).join('')
     || '<tr><td colspan="4" class="empty">No branches</td></tr>';
   drawTrend(d.monthly_trend);
@@ -845,6 +856,8 @@ function drawTrend(data){
 const REGISTER_COLS = [
   ['error_count', 'Errors'],
   ['type', 'Type'],
+  ['voucher_type', 'Voucher Type'],
+  ['branch', 'Branch'],
   ['party_gstin', 'GST No'],
   ['party_name', 'Billing Party'],
   ['description', 'Description'],
@@ -876,6 +889,92 @@ const RETURN_DEFS = {
   cdnur: { title: 'Credit/Debit Notes Unregistered — Table 9C', cols: REGISTER_COLS },
   hsn_summary: { title: 'GST Filing Register — Consolidated', cols: REGISTER_COLS }
 };
+state.visibleCols = REGISTER_COLS.map(c => c[0]);
+
+function toggleColumnSelector(event) {
+  event.stopPropagation();
+  let popover = document.getElementById('columnSelectorPopover');
+  if (!popover) {
+    popover = document.createElement('div');
+    popover.id = 'columnSelectorPopover';
+    popover.className = 'col-selector-popover';
+    document.body.appendChild(popover);
+    
+    // Close popover when clicking outside
+    document.addEventListener('click', (e) => {
+      if (!popover.contains(e.target) && e.target.id !== 'colSelectorBtn') {
+        popover.style.display = 'none';
+      }
+    });
+  }
+
+  if (popover.style.display === 'block') {
+    popover.style.display = 'none';
+    return;
+  }
+
+  // Position the popover under the button
+  const rect = event.currentTarget.getBoundingClientRect();
+  popover.style.top = `${rect.bottom + window.scrollY + 6}px`;
+  popover.style.left = `${rect.right - 220 + window.scrollX}px`; // align to right of button
+
+  // Render the checkboxes
+  let html = `
+    <div class="col-selector-header">
+      <span>Select Columns</span>
+      <div style="display:flex;gap:8px;">
+        <a onclick="setAllColumns(true)">Select All</a>
+        <a onclick="setAllColumns(false)">Clear</a>
+      </div>
+    </div>
+    <div class="col-selector-list">
+  `;
+
+  const MANDATORY_COLS = ['error_count', 'type', 'party_name', 'party_gstin'];
+  REGISTER_COLS.forEach(c => {
+    if (MANDATORY_COLS.includes(c[0])) return;
+    const isChecked = state.visibleCols.includes(c[0]);
+    html += `
+      <label class="col-selector-item">
+        <input type="checkbox" value="${c[0]}" ${isChecked ? 'checked' : ''} onchange="onColumnToggle(this)">
+        <span>${esc(c[1])}</span>
+      </label>
+    `;
+  });
+
+  html += '</div>';
+  popover.innerHTML = html;
+  popover.style.display = 'block';
+}
+
+function onColumnToggle(cb) {
+  const col = cb.value;
+  if (cb.checked) {
+    if (!state.visibleCols.includes(col)) {
+      state.visibleCols.push(col);
+    }
+  } else {
+    state.visibleCols = state.visibleCols.filter(c => c !== col);
+  }
+  renderRegisterTable(state.returnTab);
+}
+
+function setAllColumns(val) {
+  if (val) {
+    state.visibleCols = REGISTER_COLS.map(c => c[0]);
+  } else {
+    state.visibleCols = [];
+  }
+  
+  // Update checkboxes in UI if popover is open
+  const popover = document.getElementById('columnSelectorPopover');
+  if (popover) {
+    popover.querySelectorAll('input[type="checkbox"]').forEach(cb => {
+      cb.checked = state.visibleCols.includes(cb.value);
+    });
+  }
+  renderRegisterTable(state.returnTab);
+}
 
 async function loadReturnView(){
   document.getElementById('returnPanes').innerHTML = getSkeletonHtml();
@@ -1001,7 +1100,10 @@ function renderRegisterTable(t) {
 
   const def = RETURN_DEFS[t] || {title: 'GST Filing Register', cols: REGISTER_COLS};
   let head = `<div class="tab-toolbar"><div class="ttitle" style="font-weight:600;color:var(--navy);font-size:13px">${esc(def.title)} — ${recs.length} line items</div>` +
-    `<button class="btn" onclick="exportReturnCSV()">⬇ Export CSV</button></div>`;
+    `<div style="display:flex;gap:8px;align-items:center;">` +
+    `<button id="colSelectorBtn" class="btn ghost" onclick="toggleColumnSelector(event)">⚙️ Columns</button>` +
+    `<button class="btn" onclick="exportReturnCSV()">⬇ Export CSV</button>` +
+    `</div></div>`;
     
   if (!recs.length) {
     pane.innerHTML = head + '<div class="empty">No records found for selected filters</div>';
@@ -1028,17 +1130,61 @@ function renderRegisterTable(t) {
     return state.rvSortDir === 'asc' ? ' ↑' : ' ↓';
   };
 
+  const MANDATORY_COLS = ['error_count', 'type', 'party_name', 'party_gstin'];
+  const activeCols = def.cols.filter(c => MANDATORY_COLS.includes(c[0]) || state.visibleCols.includes(c[0]));
+
+  const COL_WIDTHS = {
+    error_count: 75,
+    type: 70,
+    voucher_type: 120,
+    branch: 100,
+    party_gstin: 155,
+    party_name: 240
+  };
+  const STICKY_KEYS = new Set(Object.keys(COL_WIDTHS));
+
+  let lastStickyKey = null;
+  for (let i = activeCols.length - 1; i >= 0; i--) {
+    if (STICKY_KEYS.has(activeCols[i][0])) {
+      lastStickyKey = activeCols[i][0];
+      break;
+    }
+  }
+
+  function getStickyStyle(colKey, isHeader = false) {
+    if (!STICKY_KEYS.has(colKey)) return '';
+    let left = 0;
+    for (let i = 0; i < activeCols.length; i++) {
+      const k = activeCols[i][0];
+      if (k === colKey) break;
+      if (STICKY_KEYS.has(k)) {
+        left += COL_WIDTHS[k];
+      }
+    }
+    const w = COL_WIDTHS[colKey];
+    const zIndex = isHeader ? 25 : 12;
+    const isLast = (colKey === lastStickyKey);
+    const shadow = isLast ? 'box-shadow: 3px 0 6px -2px rgba(0,0,0,0.15) !important;' : '';
+    const borderRight = isLast ? 'border-right: 1px solid #cbd5e1 !important;' : '';
+    const bg = isHeader ? 'var(--navy)' : '#fff';
+    return `position: sticky; left: ${left}px; min-width: ${w}px; max-width: ${w}px; width: ${w}px; z-index: ${zIndex}; background-color: ${bg} !important; ${shadow} ${borderRight}`;
+  }
+
   let h = '<div class="table-wrap-sticky fade-in-table"><table class="register-table"><thead><tr>';
-  def.cols.forEach(c => {
-    h += `<th style="cursor:pointer;user-select:none;" onclick="onRvSort('${c[0]}')">${esc(c[1])}${getSortArrow(c[0])}</th>`;
+  activeCols.forEach(c => {
+    const style = getStickyStyle(c[0], true);
+    const styleAttr = style ? ` style="${style}"` : '';
+    h += `<th${styleAttr} onclick="onRvSort('${c[0]}')">${esc(c[1])}${getSortArrow(c[0])}</th>`;
   });
   h += '</tr></thead><tbody>';
 
   pageList.forEach((r, idx) => {
     h += '<tr>';
-    def.cols.forEach(c => {
+    activeCols.forEach(c => {
       let v = r[c[0]];
       let cls = '';
+      let inlineStyle = getStickyStyle(c[0], false);
+      
       if (c[2] === 'm') {
         cls = v === 0 ? ' class="zero"' : '';
         v = fmtM(v);
@@ -1049,23 +1195,35 @@ function renderRegisterTable(t) {
         if (c[0] === 'error_count') {
           const cnt = (v == null ? 0 : v);
           if (cnt === 0) {
-            cls = ' style="color:#27AE60;font-weight:600;"';
+            inlineStyle += (inlineStyle ? '; ' : '') + 'color:#27AE60;font-weight:600;';
             v = 'No Errors';
           } else {
             const countStr = cnt === 1 ? '1 Error' : `${cnt} Errors`;
             const vid = r.voucher_id;
-            cls = ` style="color:#C0392B;font-weight:600;text-decoration:underline dotted;cursor:pointer;" onclick="loadVoucherErrors(this,${vid})"` ;
+            inlineStyle += (inlineStyle ? '; ' : '') + 'color:#C0392B;font-weight:600;text-decoration:underline dotted;cursor:pointer;';
+            cls = ` onclick="loadVoucherErrors(this,${vid})"`;
             v = countStr;
           }
         } else if (c[0] === 'invoice_no' && v) {
           v = `<span style="color:#2563EB;cursor:pointer;text-decoration:underline;font-weight:600;" onclick="openVoucherByNumber('${esc(v)}', this)">${esc(v)}</span>`;
         } else if (c[0] === 'credit_note_no' && v) {
           v = `<span style="color:#2563EB;cursor:pointer;text-decoration:underline;font-weight:600;" onclick="openVoucherByNumber('${esc(v)}', this)">${esc(v)}</span>`;
+        } else if (c[0] === 'branch') {
+          v = esc(formatBranchDisplay(v));
+        } else if (c[0] === 'gst_type') {
+          console.log("GST Type value:", v);
+          v = esc(v || '');
         } else {
           v = esc(v || '');
         }
       }
-      h += `<td${cls}>${v}</td>`;
+      
+      if (c[0] === 'branch' || c[0] === 'party_name') {
+        inlineStyle += (inlineStyle ? '; ' : '') + 'overflow: hidden; text-overflow: ellipsis; white-space: nowrap;';
+      }
+
+      const styleAttr = inlineStyle ? ` style="${inlineStyle}"` : '';
+      h += `<td${styleAttr}${cls}>${v}</td>`;
     });
     h += '</tr>';
   });
@@ -1079,23 +1237,26 @@ function renderRegisterTable(t) {
   const totalIgst = recs.reduce((sum, r) => sum + (r.igst || 0), 0);
 
   h += '<tr class="total-row">';
-  def.cols.forEach((c, idx) => {
+  activeCols.forEach((c, idx) => {
+    let style = getStickyStyle(c[0], false);
+    const styleAttr = style ? ` style="${style}"` : '';
+    
     if (idx === 0) {
-      h += '<td>Total</td>';
+      h += `<td${styleAttr}>Total</td>`;
     } else if (c[0] === 'quantity') {
-      h += `<td>${fmtN(totalQty)}</td>`;
+      h += `<td${styleAttr}>${fmtN(totalQty)}</td>`;
     } else if (c[0] === 'taxable_value') {
-      h += `<td>${fmtM(totalTaxable)}</td>`;
+      h += `<td${styleAttr}>${fmtM(totalTaxable)}</td>`;
     } else if (c[0] === 'total_amount') {
-      h += `<td>${fmtM(totalAmount)}</td>`;
+      h += `<td${styleAttr}>${fmtM(totalAmount)}</td>`;
     } else if (c[0] === 'cgst') {
-      h += `<td>${fmtM(totalCgst)}</td>`;
+      h += `<td${styleAttr}>${fmtM(totalCgst)}</td>`;
     } else if (c[0] === 'sgst') {
-      h += `<td>${fmtM(totalSgst)}</td>`;
+      h += `<td${styleAttr}>${fmtM(totalSgst)}</td>`;
     } else if (c[0] === 'igst') {
-      h += `<td>${fmtM(totalIgst)}</td>`;
+      h += `<td${styleAttr}>${fmtM(totalIgst)}</td>`;
     } else {
-      h += '<td></td>';
+      h += `<td${styleAttr}></td>`;
     }
   });
   h += '</tr>';
@@ -1175,47 +1336,105 @@ function mapErrorDescription(desc) {
 }
 
 async function loadVoucherErrors(cell, voucherId) {
-  // Toggle: click again removes the detail row
-  const row  = cell.closest('tr');
-  const next = row.nextElementSibling;
-  if (next && next.classList.contains('error-detail-row')) {
-    next.remove();
-    return;
-  }
-
+  const row = cell.closest('tr');
   const origText = cell.textContent;
   cell.textContent = 'Loading…';
+  
   try {
-    const j      = await api(`/api/voucher-errors/${voucherId}`);
+    const j = await api(`/api/voucher-errors/${voucherId}`);
     const errors = j.data || [];
-    cell.textContent = origText;        // restore badge
+    cell.textContent = origText; // restore badge
 
     if (!errors.length) return;
 
-    const tr = document.createElement('tr');
-    tr.className  = 'error-detail-row';
-    tr.style.background = '#FFF9F9';
+    // Extract headers and row data for modal
+    const table = row.closest('table');
+    const headers = Array.from(table.querySelectorAll('thead th')).map(th => th.textContent.trim().toUpperCase());
+    const cells = Array.from(row.querySelectorAll('td')).map(td => td.textContent.trim());
 
-    const td      = document.createElement('td');
-    td.colSpan    = row.cells.length;
-    td.style.padding = '10px 16px';
+    // Target fields user wants
+    const targetFields = ["BILLING PARTY", "VOUCHER TYPE", "BRANCH", "INVOICE NO"];
+    let displayData = {};
+    
+    // Find the matching indexes
+    for (let i = 0; i < headers.length; i++) {
+      for (const field of targetFields) {
+        if (headers[i] === field || (field === 'INVOICE NO' && (headers[i] === 'INVOICE NO' || headers[i] === 'INVOICE NUMBER' || headers[i] === 'VOUCHER NO'))) {
+          // Prevent overwriting if we already found the exact match
+          if (!displayData[field] || headers[i] === 'INVOICE NO') {
+             displayData[field] = cells[i] || '-';
+          }
+        }
+      }
+    }
+    
+    // Fallback if Invoice No was truncated or named differently
+    if (!displayData["INVOICE NO"] || displayData["INVOICE NO"] === '-') {
+      displayData["INVOICE NO"] = row.dataset.vno || '-';
+    }
 
-    let html = '<div style="border-left:3px solid var(--err);padding-left:12px">';
-    html += '<h4 style="margin:0 0 6px 0;color:var(--navy);font-size:12px;font-weight:600">Validation Errors</h4>';
-    html += '<ul style="margin:0;padding-left:14px;font-size:11px;color:#444;line-height:1.5">';
+    let html = `
+      <div id="errorModalOverlay" style="position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.5); z-index:9999; display:flex; align-items:center; justify-content:center;">
+        <div style="background:#fff; border-radius:8px; width:90%; max-width:650px; max-height:90vh; display:flex; flex-direction:column; box-shadow:0 10px 25px rgba(0,0,0,0.2);">
+          
+          <!-- Header -->
+          <div style="padding:16px 24px; border-bottom:1px solid #eee; display:flex; justify-content:space-between; align-items:center; background:var(--navy); color:#fff; border-radius:8px 8px 0 0; flex-shrink:0;">
+            <h3 style="margin:0; font-size:16px; font-weight:600;">Error Details</h3>
+            <span style="cursor:pointer; font-size:24px; font-weight:bold; line-height:1;" onclick="document.getElementById('errorModalOverlay').remove()">&times;</span>
+          </div>
+          
+          <!-- Scrollable Content -->
+          <div style="padding:24px; overflow-y:auto; flex-grow:1;">
+            
+            <!-- Spacious 2x2 Grid for Specific Details -->
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:20px 24px; margin-bottom:32px; padding:20px; background:#f8fafd; border-radius:8px; border:1px solid #e1e8f0;">
+              <div>
+                <div style="font-size:11px; color:#666; text-transform:uppercase; margin-bottom:6px; font-weight:600; letter-spacing:0.5px;">Billing Party</div>
+                <div style="color:var(--navy); font-weight:500; font-size:14px;">${esc(displayData["BILLING PARTY"] || '-')}</div>
+              </div>
+              <div>
+                <div style="font-size:11px; color:#666; text-transform:uppercase; margin-bottom:6px; font-weight:600; letter-spacing:0.5px;">Branch</div>
+                <div style="color:var(--navy); font-weight:500; font-size:14px;">${esc(displayData["BRANCH"] || '-')}</div>
+              </div>
+              <div>
+                <div style="font-size:11px; color:#666; text-transform:uppercase; margin-bottom:6px; font-weight:600; letter-spacing:0.5px;">Voucher Type</div>
+                <div style="color:var(--navy); font-weight:500; font-size:14px;">${esc(displayData["VOUCHER TYPE"] || '-')}</div>
+              </div>
+              <div>
+                <div style="font-size:11px; color:#666; text-transform:uppercase; margin-bottom:6px; font-weight:600; letter-spacing:0.5px;">Invoice No</div>
+                <div style="color:var(--navy); font-weight:600; font-size:14px;">${esc(displayData["INVOICE NO"] || '-')}</div>
+              </div>
+            </div>
+            
+            <!-- Errors List -->
+            <h4 style="margin:0 0 16px 0; color:var(--err); font-size:15px; border-bottom:2px solid #FDECEB; padding-bottom:8px;">Validation Errors (${errors.length})</h4>
+            <ul style="margin:0; padding-left:12px; font-size:13px; color:#333; line-height:1.6; list-style-type:none;">
+    `;
+
     errors.forEach(err => {
       const badgeColor = err.severity === 'Error' ? '#FDECEB' : '#FEF5E7';
       const textColor  = err.severity === 'Error' ? 'var(--err)' : 'var(--warn)';
       const meta       = mapErrorDescription(err.description);
-      html += `<li style="margin-bottom:4px">`;
-      html += `<span style="background:${badgeColor};color:${textColor};padding:1px 4px;font-weight:700;border-radius:3px;font-size:9px;margin-right:6px">${esc(err.severity.toUpperCase())}</span>`;
-      html += `<b>${esc(err.flag_code)} — ${esc(meta.short)}</b>: ${esc(err.description)}`;
+      html += `<li style="margin-bottom:16px; padding-left:12px; border-left:3px solid ${textColor};">`;
+      html += `<div style="margin-bottom:4px;"><span style="background:${badgeColor};color:${textColor};padding:3px 8px;font-weight:700;border-radius:4px;font-size:10px;margin-right:8px;text-transform:uppercase;">${esc(err.severity)}</span>`;
+      html += `<b style="font-size:14px; color:#222;">${esc(err.flag_code)} — ${esc(meta.short)}</b></div>`;
+      html += `<div style="color:#555; margin-top:4px;">${esc(err.description)}</div>`;
       html += `</li>`;
     });
-    html += '</ul></div>';
-    td.innerHTML  = html;
-    tr.appendChild(td);
-    row.after(tr);
+
+    html += `
+            </ul>
+          </div>
+          
+        </div>
+      </div>
+    `;
+
+    const existing = document.getElementById('errorModalOverlay');
+    if (existing) existing.remove();
+
+    document.body.insertAdjacentHTML('beforeend', html);
+
   } catch(e) {
     cell.textContent = origText;
     console.error('loadVoucherErrors:', e);
@@ -1654,7 +1873,7 @@ async function _loadFlagsInner(page){
       h += `<td>${esc(v.voucher_date)}</td>`;
       h += `<td>${esc(v.party_name)}</td>`;
       h += `<td>${fmtM(v.total_invoice_amount)}</td>`;
-      h += `<td>${esc(v.branch)}</td>`;
+      h += `<td>${esc(formatBranchDisplay(v.branch))}</td>`;
       h += `<td style="white-space:normal">${esc(flagSummary)}</td></tr>`;
     });
     
@@ -1787,7 +2006,7 @@ function renderFlagsList() {
       <td style="white-space:normal;min-width:320px;">${getFlagReasonCard(f)}</td>
       <td style="vertical-align:top;padding-top:14px;">${esc(f.voucher_number)}</td>
       <td style="vertical-align:top;padding-top:14px;">${esc(f.party_name)}</td>
-      <td style="vertical-align:top;padding-top:14px;">${esc(f.branch)}</td>
+      <td style="vertical-align:top;padding-top:14px;" title="${esc(f.branch)}">${esc(formatBranchDisplay(f.branch))}</td>
       <td style="vertical-align:top;padding-top:14px;">${fmtM(f.total_invoice_amount)}</td>
       <td style="vertical-align:top;padding-top:14px;"><span class="flagcount ${f.flag_count ? '' : 'none'}">${f.flag_count}</span></td>
       <td style="vertical-align:top;padding-top:14px;text-align:center;">${act}</td></tr>`;
@@ -1909,7 +2128,7 @@ function toggleFlagGroupRow(rowId, idx) {
   subTable += '<th>Voucher</th><th>Date</th><th>Party</th><th>Branch</th><th>Invoice ₹</th><th>Reason & Fix</th><th>Action</th></tr></thead><tbody>';
   g.flags.forEach(f => {
     const act = `<button class="btn btn-sm" onclick="toggleVoucher(${f.voucher_id}, this.closest('tr'))">Inspect</button>`;
-    subTable += `<tr class="clickable" onclick="toggleVoucher(${f.voucher_id}, this)"><td style="font-weight:600;">${esc(f.voucher_number)}</td><td>${esc(f.voucher_date)}</td><td>${esc(f.party_name)}</td><td>${esc(f.branch)}</td><td>${fmtM(f.total_invoice_amount)}</td><td>${getFlagReasonCard(f)}</td><td>${act}</td></tr>`;
+    subTable += `<tr class="clickable" onclick="toggleVoucher(${f.voucher_id}, this)"><td style="font-weight:600;">${esc(f.voucher_number)}</td><td>${esc(f.voucher_date)}</td><td>${esc(f.party_name)}</td><td>${esc(formatBranchDisplay(f.branch))}</td><td>${fmtM(f.total_invoice_amount)}</td><td>${getFlagReasonCard(f)}</td><td>${act}</td></tr>`;
   });
   subTable += '</tbody></table></div>';
   td.innerHTML = subTable;
@@ -1973,7 +2192,7 @@ async function toggleTallyVoucher(id, tr) {
       <div style="min-width:0;"><div style="color:#64748b; font-size:11px;">Voucher No.</div><div style="font-weight:bold; font-size:13px; color:#0f172a; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${esc(d.voucher_number)}">${esc(d.voucher_number)}</div></div>
       <div style="min-width:0;"><div style="color:#64748b; font-size:11px;">Date</div><div style="font-weight:bold; font-size:13px; color:#0f172a; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${esc(d.voucher_date)}">${esc(d.voucher_date)}</div></div>
       <div style="min-width:0;"><div style="color:#64748b; font-size:11px;">Party A/c Name</div><div style="font-weight:bold; font-size:13px; color:#0f172a; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${esc(d.party_name)}">${esc(d.party_name)}</div></div>
-      <div style="min-width:0;"><div style="color:#64748b; font-size:11px;">Branch / Division</div><div style="font-weight:bold; font-size:13px; color:#0f172a; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${esc(d.branch)}">${esc(d.branch)}</div></div>
+      <div style="min-width:0;"><div style="color:#64748b; font-size:11px;">Branch / Division</div><div style="font-weight:bold; font-size:13px; color:#0f172a; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${esc(d.branch)}">${esc(formatBranchDisplay(d.branch))}</div></div>
       <div style="min-width:0;"><div style="color:#64748b; font-size:11px;">Ledger account</div><div style="font-weight:bold; font-size:13px; color:#0f172a; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${esc(ledgerAccount)}">${esc(ledgerAccount)}</div></div>
     </div>`;
     
