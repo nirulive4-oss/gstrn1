@@ -192,19 +192,24 @@ def paging():
     return page, per_page
 
 
+_cached_ip = None
 def local_ip():
+    global _cached_ip
+    if _cached_ip: return _cached_ip
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
         s.connect(("8.8.8.8", 80))
-        ip = s.getsockname()[0]
+        _cached_ip = s.getsockname()[0]
+        return _cached_ip
     except OSError:
         try:
-            ip = socket.gethostbyname(socket.gethostname())
+            _cached_ip = socket.gethostbyname(socket.gethostname())
+            return _cached_ip
         except OSError:
-            ip = "127.0.0.1"
+            _cached_ip = "127.0.0.1"
+            return _cached_ip
     finally:
         s.close()
-    return ip
 
 
 # ---------------------------------------------------------------------------

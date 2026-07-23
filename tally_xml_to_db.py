@@ -160,6 +160,7 @@ CREATE TABLE IF NOT EXISTS invoice_items (
     igst_rate        NUMERIC NOT NULL DEFAULT 0,
     rate_source      TEXT,
     gst_applicable   INTEGER NOT NULL DEFAULT 1,
+    hsn_source       TEXT,
     FOREIGN KEY (voucher_id) REFERENCES vouchers(id) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS idx_item_voucher_id ON invoice_items(voucher_id);
@@ -197,7 +198,8 @@ CREATE TABLE IF NOT EXISTS invoice_item_tax (
     rate_source TEXT,
     gst_appropriate_to TEXT,
     hsn_code TEXT,
-    gst_rate_infer TEXT
+    gst_rate_infer TEXT,
+    gst_applicable INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX IF NOT EXISTS idx_item_tax_voucher_id ON invoice_item_tax(voucher_id);
 
@@ -249,6 +251,12 @@ def create_schema(conn):
         conn.execute("ALTER TABLE vouchers ADD COLUMN original_invoice_no TEXT")
     if "original_invoice_date" not in cols:
         conn.execute("ALTER TABLE vouchers ADD COLUMN original_invoice_date TEXT")
+    cols_tax = [r[1] for r in conn.execute("PRAGMA table_info(invoice_item_tax)")]
+    if "gst_applicable" not in cols_tax:
+        conn.execute("ALTER TABLE invoice_item_tax ADD COLUMN gst_applicable INTEGER NOT NULL DEFAULT 1")
+    cols_items = [r[1] for r in conn.execute("PRAGMA table_info(invoice_items)")]
+    if "hsn_source" not in cols_items:
+        conn.execute("ALTER TABLE invoice_items ADD COLUMN hsn_source TEXT")
     # Tax-ledger master (GST duty-head config). Imported separately via
     # --ledger-master and deliberately NOT dropped by recreate_schema, so it
     # survives monthly DayBook re-imports.
@@ -538,6 +546,15 @@ def parse_voucher(el, company_name="", ledger_master=None):
                     igst = slab
                 rate_source = "ledger_name"
         
+        # Parse inventory level STRDISGSTAPPLICABLE
+        gst_appl_inv = text(inv, "STRDISGSTAPPLICABLE")
+        if not gst_appl_inv:
+            for g in inv.findall(".//STRDISGSTAPPLICABLE"):
+                if g.text:
+                    gst_appl_inv = g.text
+                    break
+        inv_gst_applicable = 0 if gst_appl_inv.strip().lower() == "no" else 1
+
         stock_item_name = text(inv, "STOCKITEMNAME") or "(unnamed)"
         amount = abs(to_num(text(inv, "AMOUNT")))
         
@@ -557,13 +574,17 @@ def parse_voucher(el, company_name="", ledger_master=None):
             "sgst_amount": sgst_amount,
             "igst_amount": igst_amount,
             "cess_amount": cess_amount,
-            "source_type": "inventory"
+            "source_type": "inventory",
+            "gst_applicable": inv_gst_applicable
         })
         
         inv_hsn = (text(inv, "GSTHSNNAME") or text(inv, "HSNCODE") or text(inv, "HSN") or
                    next((g.text.strip() for g in inv.iter() if g.tag in ("GSTHSNNAME", "HSNCODE", "HSN") and (g.text or "").strip()), ""))
+        hsn_source = "transaction"
         if not inv_hsn and ledger:
             inv_hsn = _LEDGER_HSN_MAP.get(ledger.upper(), "")
+            if inv_hsn:
+                hsn_source = "master_fallback"
 
         inv_hsn_desc = (text(inv, "GSTHSNDESCRIPTION") or text(inv, "HSNDESCRIPTION") or
                         next((g.text.strip() for g in inv.iter() if g.tag in ("GSTHSNDESCRIPTION", "HSNDESCRIPTION") and (g.text or "").strip()), ""))
@@ -583,7 +604,8 @@ def parse_voucher(el, company_name="", ledger_master=None):
             "sgst_rate": sgst,
             "igst_rate": igst,
             "rate_source": rate_source,
-            "gst_applicable": 1,
+            "gst_applicable": inv_gst_applicable,
+            "hsn_source": hsn_source,
         })
         item_rates.extend([cgst, sgst, igst])
     inventory_entries = list(items)
@@ -792,9 +814,16 @@ def parse_voucher(el, company_name="", ledger_master=None):
                         rate_source = "ledger_name"
                 
                 gst_approp = text(le, "GSTAPPROPRIATETO")
-                hsn = (text(le, "GSTHSNNAME") or text(le, "HSNCODE") or text(le, "HSN") or
-                       next((g.text.strip() for g in le.iter() if g.tag in ("GSTHSNNAME", "HSNCODE", "HSN") and (g.text or "").strip()), "") or
-                       _LEDGER_HSN_MAP.get(name.upper(), ""))
+                gst_hsn_raw = (text(le, "GSTHSNNAME") or text(le, "HSNCODE") or text(le, "HSN") or
+                               next((g.text.strip() for g in le.iter() if g.tag in ("GSTHSNNAME", "HSNCODE", "HSN") and (g.text or "").strip()), ""))
+                hsn = gst_hsn_raw
+                hsn_source = "transaction"
+                if not hsn and name:
+                    hsn = _LEDGER_HSN_MAP.get(name.upper(), "")
+                    if hsn:
+                        hsn_source = "master_fallback"
+                if not hsn:
+                    hsn = ""
                             
                 gst_infer = text(le, "GSTRATEINFERAPPLICABILITY")
                 if not gst_infer:
@@ -833,7 +862,8 @@ def parse_voucher(el, company_name="", ledger_master=None):
                     "rate_source": rate_source,
                     "gst_appropriate_to": gst_approp,
                     "hsn_code": hsn,
-                    "gst_rate_infer": gst_infer
+                    "gst_rate_infer": gst_infer,
+                    "gst_applicable": ledger_gst_applicable
                 })
                 
                 items.append({
@@ -849,6 +879,7 @@ def parse_voucher(el, company_name="", ledger_master=None):
                     "igst_rate": igst_rate,
                     "rate_source": rate_source,
                     "gst_applicable": ledger_gst_applicable,
+                    "hsn_source": hsn_source,
                 })
     total_gst = sum(t["amount"] for t in taxes)
 
@@ -1012,13 +1043,13 @@ def import_xml(conn, path, month=None):
                 cur.executemany(
                     "INSERT INTO invoice_items (voucher_id,voucher_number,"
                     "stock_item_name,hsn_code,hsn_description,quantity,unit,rate,amount,"
-                    "sales_ledger,cgst_rate,sgst_rate,igst_rate,rate_source,gst_applicable) "
-                    "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    "sales_ledger,cgst_rate,sgst_rate,igst_rate,rate_source,gst_applicable,hsn_source) "
+                    "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                     [(vid, v["voucher_number"], it["stock_item_name"],
                       it["hsn_code"], it.get("hsn_description", ""), it["quantity"], it["unit"], it["rate"],
                       it["amount"], it["sales_ledger"], it["cgst_rate"],
                       it["sgst_rate"], it["igst_rate"], it["rate_source"],
-                      it.get("gst_applicable", 1)) for it in items])
+                      it.get("gst_applicable", 1), it.get("hsn_source", "transaction")) for it in items])
             if taxes:
                 cur.executemany(
                     "INSERT INTO tax_entries (voucher_id,voucher_number,"
@@ -1029,16 +1060,16 @@ def import_xml(conn, path, month=None):
                 cur.executemany(
                     "INSERT INTO invoice_item_tax ("
                     "  voucher_id, line_name, line_amount, cgst_rate, sgst_rate, igst_rate, cess_rate, "
-                    "  cgst_amount, sgst_amount, igst_amount, cess_amount, source_type, rate_source, gst_appropriate_to, hsn_code, gst_rate_infer"
+                    "  cgst_amount, sgst_amount, igst_amount, cess_amount, source_type, rate_source, gst_appropriate_to, hsn_code, gst_rate_infer, gst_applicable"
                     ") VALUES ("
                     "  :vid, :line_name, :line_amount, :cgst_rate, :sgst_rate, :igst_rate, :cess_rate, "
-                    "  :cgst_amount, :sgst_amount, :igst_amount, :cess_amount, :source_type, :rate_source, :gst_appropriate_to, :hsn_code, :gst_rate_infer"
+                    "  :cgst_amount, :sgst_amount, :igst_amount, :cess_amount, :source_type, :rate_source, :gst_appropriate_to, :hsn_code, :gst_rate_infer, :gst_applicable"
                     ")",
                     [{**itx, "vid": vid, 
                       "rate_source": itx.get("rate_source"), 
                       "gst_appropriate_to": itx.get("gst_appropriate_to"), 
                       "hsn_code": itx.get("hsn_code"),
-                      "gst_rate_infer": itx.get("gst_rate_infer")} for itx in item_taxes]
+                      "gst_rate_infer": itx.get("gst_rate_infer"), "gst_applicable": itx.get("gst_applicable", 1)} for itx in item_taxes]
                 )
         conn.commit()
 
@@ -1051,7 +1082,8 @@ def import_xml(conn, path, month=None):
 
     for el in iter_vouchers(path):
         vtype = text(el, "VOUCHERTYPENAME").upper()
-        if not any(k in vtype for k in ("SALES", "CREDIT NOTE", "DAMAGE")):
+        if not any(k in vtype for k in ("SALES", "CREDIT NOTE", "DAMAGE",
+                                         "JW RECEIPT", "SAMPLE CHARGE")):
             continue
         v, items, taxes, item_taxes = parse_voucher(el, company_name, ledger_master)
         parsed += 1
@@ -1102,6 +1134,7 @@ RULE_REGISTRY = {
     "F-12": {"bucket": 3, "severity": "Warning", "short": "Taxable supply but HSN blank"},
     "F-13": {"bucket": 3, "severity": "Warning", "short": "HSN fewer than 4 digits"},
     "F-29": {"bucket": 3, "severity": "Info",    "short": "HSN on charge ledger mismatches service classification"},
+    "F-32": {"bucket": 3, "severity": "Warning", "short": "HSN code missing in transaction — resolved from master"},
     # Bucket 4 — Duplicate Voucher No./Document No.
     "F-03": {"bucket": 4, "severity": "Warning", "short": "Duplicate voucher number under same company"},
     # Bucket 5 — Voucher No. is incorrect or not specified
@@ -1335,7 +1368,7 @@ def run_validation(conn, month=None, xml_path=None):
 
     items_by_v = {}
     for r in cur.execute("SELECT voucher_id, hsn_code, amount, stock_item_name, "
-                         "cgst_rate, sgst_rate, igst_rate, rate_source FROM invoice_items"):
+                         "cgst_rate, sgst_rate, igst_rate, rate_source, gst_applicable, hsn_source FROM invoice_items"):
         items_by_v.setdefault(r["voucher_id"], []).append(r)
 
     item_tax_by_v = {}
@@ -1349,7 +1382,7 @@ def run_validation(conn, month=None, xml_path=None):
 
     item_taxes_raw_by_v = {}
     for r in cur.execute("SELECT voucher_id, line_name, cgst_rate, sgst_rate, igst_rate, "
-                         "source_type, gst_appropriate_to, hsn_code, gst_rate_infer FROM invoice_item_tax"):
+                         "source_type, gst_appropriate_to, hsn_code, gst_rate_infer, gst_applicable FROM invoice_item_tax"):
         item_taxes_raw_by_v.setdefault(r["voucher_id"], []).append(r)
 
     # number of distinct branches per (company, voucher_number) for F-17
@@ -1384,6 +1417,10 @@ def run_validation(conn, month=None, xml_path=None):
         igst = taxes.get("IGST", 0) or 0
         items = items_by_v.get(vid, [])
         item_taxes_raw = item_taxes_raw_by_v.get(vid, [])
+        
+        # Unified Architectural Filter: Filter out non-GST applicable lines early
+        gst_items = [it for it in items if it["gst_applicable"] != 0]
+        gst_item_taxes = [it for it in item_taxes_raw if it["gst_applicable"] != 0]
         total = v["total_invoice_amount"] or 0
         intra = bool(pos) and bool(state) and pos.upper() == state.upper()
         is_sales = v["txn_type"] == "SALES"
@@ -1414,7 +1451,7 @@ def run_validation(conn, month=None, xml_path=None):
             if code and gstin[:2] != code:
                 flag(vid, vno, "F-02", "Warning", "GSTIN state code does not match Place of Supply")
         # F-03 duplicate voucher number under same company
-        if dup_count.get((v["company_gstin"], vno), 0) > 1:
+        if (vno or "").strip() not in ("", "-", "N/A", "n/a") and dup_count.get((v["company_gstin"], vno), 0) > 1:
             flag(vid, vno, "F-03", "Warning",
                  "Duplicate voucher number under same company GSTIN")
         # F-04 invoice date outside selected period
@@ -1451,20 +1488,24 @@ def run_validation(conn, month=None, xml_path=None):
             flag(vid, vno, "F-11", "Error",
                  "B2C interstate over 2.5 lakh but classified as B2C Small")
         # F-12 taxable supply but HSN blank
-        if is_sales and items and any(
+        if is_sales and gst_items and any(
                 (not (it["hsn_code"] or "").strip())
                 and (it["cgst_rate"] or it["sgst_rate"] or it["igst_rate"])
-                for it in items):
+                for it in gst_items):
             flag(vid, vno, "F-12", "Warning",
                  "Taxable supply but HSN code is blank")
         # F-13 HSN fewer than 4 digits
         if any((it["hsn_code"] or "").strip()
                and len(re.sub(r"\D", "", it["hsn_code"] or "")) < 4
-               for it in items):
+               for it in gst_items):
             flag(vid, vno, "F-13", "Warning",
                  "HSN code has fewer than 4 digits")
+        # F-32 HSN resolved from master
+        if any(it["hsn_source"] == "master_fallback" for it in gst_items):
+            flag(vid, vno, "F-32", "Warning",
+                 "HSN code missing in transaction — resolved from ledger master")
         # F-14 tax rate not a standard slab
-        for it in items:
+        for it in gst_items:
             if it["cgst_rate"] or it["sgst_rate"]:
                 slab = (it["cgst_rate"] or 0) + (it["sgst_rate"] or 0)
             else:
@@ -1474,16 +1515,25 @@ def run_validation(conn, month=None, xml_path=None):
                      "Tax rate does not match standard GST slab (5/12/18/28%)")
                 break
         # F-15 mandatory field blank
-        if not (v["party_name"] or "").strip() or not pos \
-                or not (v["company_gstin"] or "").strip():
+        blanks = []
+        if not (v["party_name"] or "").strip():
+            blanks.append("party name")
+        if not pos:
+            blanks.append("POS")
+        if not (v["company_gstin"] or "").strip():
+            blanks.append("company GSTIN")
+        if (vno or "").strip() in ("", "-", "N/A", "n/a"):
+            blanks.append("invoice number")
+            
+        if blanks:
             flag(vid, vno, "F-15", "Error",
-                 "Mandatory field blank — party name or POS or company GSTIN")
+                 f"Mandatory field blank — {', '.join(blanks)}")
         # F-16 reverse charge but party GSTIN missing
         if v["is_reverse_charge"] and not gstin:
             flag(vid, vno, "F-16", "Warning",
                  "Reverse charge supply but party GSTIN is missing")
         # F-17 same voucher number in more than one branch
-        if dup_branch.get((v["company_gstin"], vno), 0) > 1:
+        if (vno or "").strip() not in ("", "-", "N/A", "n/a") and dup_branch.get((v["company_gstin"], vno), 0) > 1:
             flag(vid, vno, "F-17", "Warning",
                  "Same voucher number exists in more than one branch")
         # F-18 e-commerce but operator GSTIN missing (not captured -> info)
@@ -1527,26 +1577,27 @@ def run_validation(conn, month=None, xml_path=None):
             # error (Taxability / HSN not specified) and it never appears here.
             def _is_roundoff(it):
                 nm = (it["stock_item_name"] or "").strip().lower()
-                return nm in ("ro", "") or "round" in nm
+                return (nm in ("ro", "") or
+                        any(w in nm for w in ("round", "discount", "rebate", "write off", "writeoff", "freight", "transport", "packing", "charges")))
 
-            tax_computable = items and not any(
+            tax_computable = gst_items and not any(
                 abs(it["amount"] or 0) > 0 and not _is_roundoff(it)
                 and (not (it["hsn_code"] or "").strip()
                      or ((it["cgst_rate"] or 0) + (it["sgst_rate"] or 0)
                          + (it["igst_rate"] or 0)) == 0)
-                for it in items
+                for it in gst_items
             )
             if tax_computable:
                 exp_total = sum(
                     (it["amount"] or 0)
                     * ((it["cgst_rate"] or 0) + (it["sgst_rate"] or 0)
                        + (it["igst_rate"] or 0)) / 100.0
-                    for it in items
+                    for it in gst_items
                 )
                 rec_total = abs((cgst or 0) + (sgst or 0) + (igst or 0))
                 if abs(exp_total - rec_total) > F22_TAX_MISMATCH_TOLERANCE:
                     exp_c = sum(round((it["amount"] or 0) * (it["cgst_rate"] or 0)
-                                      / 100.0, 2) for it in items)
+                                      / 100.0, 2) for it in gst_items)
                     rec_c = abs(cgst or 0)
                     msg = (
                         f"Tax amount mismatch — computed CGST ₹{exp_c:.2f} "
@@ -1559,7 +1610,7 @@ def run_validation(conn, month=None, xml_path=None):
 
 
         # F-23, F-24, F-29: Non-party, non-tax ledgers (Charges)
-        for it in [x for x in item_taxes_raw if x["source_type"] == "ledger"]:
+        for it in [x for x in gst_item_taxes if x["source_type"] == "ledger"]:
             name = it["line_name"]
             approp = (it["gst_appropriate_to"] or "").strip()
             infer = (it["gst_rate_infer"] or "").strip()
@@ -1585,7 +1636,7 @@ def run_validation(conn, month=None, xml_path=None):
                          f"Charge ledger '{name}' has a goods HSN code but is classified as a service. Verify HSN/SAC in Tally.")
 
         # F-25: Rate source unreliable
-        for it in items:
+        for it in gst_items:
             rs = it["rate_source"] or "none"
             if rs in ("ledger_name", "none"):
                 name = it["stock_item_name"] or "(unknown)"

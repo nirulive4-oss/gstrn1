@@ -20,6 +20,9 @@ import threading
 import time
 import tkinter as tk
 import webbrowser
+
+import urllib.request
+urllib.request.install_opener(urllib.request.build_opener(urllib.request.ProxyHandler({})))
 from tkinter import filedialog, messagebox, ttk
 
 # Try to import drag-and-drop libraries if available
@@ -142,16 +145,22 @@ def db_file_path():
     return db if os.path.isabs(db) else os.path.join(BASE_DIR, db)
 
 
+_cached_ip = None
 def local_ip():
+    global _cached_ip
+    if _cached_ip: return _cached_ip
     s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
         s.connect(("8.8.8.8", 80))
-        return s.getsockname()[0]
+        _cached_ip = s.getsockname()[0]
+        return _cached_ip
     except OSError:
         try:
-            return socket.gethostbyname(socket.gethostname())
+            _cached_ip = socket.gethostbyname(socket.gethostname())
+            return _cached_ip
         except OSError:
-            return "127.0.0.1"
+            _cached_ip = "127.0.0.1"
+            return _cached_ip
     finally:
         s.close()
 
