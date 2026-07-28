@@ -126,17 +126,12 @@ CREATE TABLE IF NOT EXISTS vouchers (
     original_invoice_date TEXT,
     cgst_recorded         REAL     NOT NULL DEFAULT 0,
     cgst_computed         REAL     NOT NULL DEFAULT 0,
+    guid                  TEXT     UNIQUE,
     imported_at           TEXT     DEFAULT CURRENT_TIMESTAMP
 );
--- Company identity = GSTIN if present, else the company name. A no-GSTIN
--- company is keyed by name, so two different no-GSTIN companies never collide.
--- voucher_type is part of the key so two genuinely different vouchers that share
--- number+date+txn_type (e.g. a "Credit Note - Haleon" and a "Damage - Haleon"
--- both numbered 2074 on the same day) are kept separately, as Tally counts them —
--- while a true re-import of the same voucher (same type too) still de-dupes.
-CREATE UNIQUE INDEX IF NOT EXISTS idx_voucher_uniq ON vouchers(
-    COALESCE(NULLIF(company_gstin,''), company_name),
-    voucher_number, voucher_date, txn_type, voucher_type);
+-- We use Tally's native GUID to uniquely identify vouchers, completely 
+-- preventing false deduplication for empty-voucher-number transactions.
+CREATE UNIQUE INDEX IF NOT EXISTS idx_voucher_guid ON vouchers(guid);
 CREATE INDEX IF NOT EXISTS idx_date           ON vouchers(voucher_date);
 CREATE INDEX IF NOT EXISTS idx_branch         ON vouchers(branch);
 CREATE INDEX IF NOT EXISTS idx_classification ON vouchers(gst_classification);
@@ -392,7 +387,7 @@ def find_company_name(path):
 # Voucher extraction
 # --------------------------------------------------------------------------
 def classify(txn_type, gstin_type, party_gstin, place_of_supply,
-             supplier_state, voucher_type, total, total_gst, item_rates):
+             supplier_state, voucher_type, total, total_gst, item_rates, country_of_residence=None):
     """Return a gst_classification value valid for the schema CHECK."""
     registration = (gstin_type or "").strip().upper()
     has_gstin = (
@@ -402,7 +397,10 @@ def classify(txn_type, gstin_type, party_gstin, place_of_supply,
             "na",
             "n/a",
             "not applicable",
-            "0"
+            "0",
+            "-",
+            "--",
+            "---"
         }
     )
     if registration == "":
@@ -423,8 +421,8 @@ def classify(txn_type, gstin_type, party_gstin, place_of_supply,
             and place_of_supply.upper() != supplier_state.upper() \
             and total > 250000:
         return "B2C_LARGE"
-    # 3. Export voucher type
-    if "EXPORT" in (voucher_type or "").upper():
+    # 3. Export voucher type or foreign country
+    if "EXPORT" in (voucher_type or "").upper() or (country_of_residence and country_of_residence.strip().upper() not in ("", "INDIA")):
         return "EXPORT"
     # 4. Nil / exempt supply (no GST anywhere)
     if total_gst == 0 and item_rates and all(r == 0 for r in item_rates):
@@ -465,6 +463,7 @@ def parse_voucher(el, company_name="", ledger_master=None):
 
     place_of_supply = text(el, "PLACEOFSUPPLY")
     supplier_state = text(el, "STATENAME")
+    country_of_residence = text(el, "COUNTRYOFRESIDENCE")
     intra = bool(place_of_supply) and bool(supplier_state) \
         and place_of_supply.upper() == supplier_state.upper()
 
@@ -897,6 +896,7 @@ def parse_voucher(el, company_name="", ledger_master=None):
                 gstin_type = lm_data["regtype"]
 
     voucher = {
+        "guid": text(el, "GUID"),
         "voucher_number": text(el, "VOUCHERNUMBER"),
         "voucher_date": vdate,
         "voucher_type": voucher_type,
@@ -927,7 +927,7 @@ def parse_voucher(el, company_name="", ledger_master=None):
     }
     voucher["gst_classification"] = classify(
         txn_type, gstin_type, party_gstin, place_of_supply, supplier_state,
-        voucher_type, total_invoice, total_gst, item_rates)
+        voucher_type, total_invoice, total_gst, item_rates, country_of_residence)
 
     ledger_entries = taxes
     # cgst_recorded: sum of CGST ledger entries (absolute value)
@@ -1007,7 +1007,7 @@ V_COLS = ["voucher_number", "voucher_date", "voucher_type", "txn_type",
           "gst_status_excluded", "has_conflict", "total_invoice_amount",
           "raw_balance", "party_raw", "has_orig_reference", "has_irn",
           "original_invoice_no", "original_invoice_date",
-          "cgst_recorded", "cgst_computed"]
+          "cgst_recorded", "cgst_computed", "guid"]
 
 
 def import_xml(conn, path, month=None):
@@ -1125,11 +1125,15 @@ RULE_REGISTRY = {
     "F-18": {"bucket": 1, "severity": "Info",    "short": "E-commerce but operator GSTIN missing"},
     "F-28": {"bucket": 1, "severity": "Error",   "short": "Place of supply missing or invalid"},
     "F-31": {"bucket": 1, "severity": "Error",   "short": "GSTIN checksum invalid"},
+    "F-35": {"bucket": 1, "severity": "Error",   "short": "GST Registration Details missing or invalid"},
     # Bucket 2 — Taxability Type is invalid or not specified
-    "F-11": {"bucket": 2, "severity": "Error",   "short": "B2C interstate over 2.5L classified small"},
-    "F-15": {"bucket": 2, "severity": "Error",   "short": "Mandatory field blank"},
-    "F-19": {"bucket": 2, "severity": "Info",    "short": "Line item with zero taxable amount"},
-    "F-20": {"bucket": 2, "severity": "Info",    "short": "GST status uncertain in Tally"},
+    "F-36": {"bucket": 2, "severity": "Error",   "short": "Taxability Type is invalid or not specified"},
+    
+    # Custom / Minor Buckets
+    "F-11": {"bucket": 15, "severity": "Error",   "short": "B2C interstate over 2.5L classified small"},
+    "F-15": {"bucket": 14, "severity": "Error",   "short": "Mandatory field blank"},
+    "F-19": {"bucket": 15, "severity": "Info",    "short": "Line item with zero taxable amount"},
+    "F-20": {"bucket": 15, "severity": "Info",    "short": "GST status uncertain in Tally"},
     # Bucket 3 — HSN/SAC is invalid, mismatched, or not specified
     "F-12": {"bucket": 3, "severity": "Warning", "short": "Taxable supply but HSN blank"},
     "F-13": {"bucket": 3, "severity": "Warning", "short": "HSN fewer than 4 digits"},
@@ -1541,13 +1545,35 @@ def run_validation(conn, month=None, xml_path=None):
             flag(vid, vno, "F-18", "Info",
                  "E-commerce supply but operator GSTIN is missing")
         # F-19 line item with zero taxable amount
-        if any((it["amount"] or 0) == 0 for it in items):
+        if is_sales and any((it["amount"] or 0) == 0 for it in items):
             flag(vid, vno, "F-19", "Info",
                  "Invoice line item has zero taxable amount")
-        # F-20 GST status uncertain in Tally
+                 
+        # Tally Native Parity for Bucket 1 and Bucket 2
+        # Tally marks ANY exception as "Uncertain" in the DayBook XML.
         if v["gst_status_uncertain"]:
-            flag(vid, vno, "F-20", "Info",
-                 "GST status marked uncertain in Tally — needs manual review")
+            is_b2b = v["gst_classification"] == "B2B"
+            is_export = v["gst_classification"] == "EXPORT"
+            reg_type = (v["gstin_type"] or "").strip().upper()
+            
+            b1_condition = False
+            if is_b2b and (not gstin or len(gstin) != 15):
+                b1_condition = True
+            elif reg_type in ("REGULAR", "COMPOSITION") and (not gstin or len(gstin) != 15) and not is_export:
+                b1_condition = True
+            elif reg_type in ("UNKNOWN", "") and not is_export:
+                b1_condition = True
+            elif not pos and not is_export:
+                b1_condition = True
+                
+            if b1_condition:
+                flag(vid, vno, "F-35", "Error", "GST Registration Details missing or invalid")
+            else:
+                if cgst == 0 and sgst == 0 and igst == 0:
+                    # Without Master Ledger XML, we emulate Tally by defaulting the remaining 0-tax uncertains to Bucket 2.
+                    flag(vid, vno, "F-36", "Error", "Taxability Type is invalid or not specified")
+                else:
+                    flag(vid, vno, "F-20", "Info", "GST status marked uncertain in Tally — needs manual review")
 
         # F-22 Manual GST override and/or tax amount mismatch
         if vno in uncertain_f22:
@@ -1659,7 +1685,7 @@ def run_validation(conn, month=None, xml_path=None):
                      "Credit note has no original invoice reference. Link the original invoice in Tally for proper GSTR-1 Table 9B filing.")
 
         # F-28: Place of supply missing or invalid
-        if not pos and sum(taxes.values()) > 0:
+        if not pos and sum(taxes.values()) > 0 and (not gstin or len(gstin) != 15) and cls != "EXPORT":
             flag(vid, vno, "F-28", "Error",
                  "Place of supply is missing. B2B/B2C classification and IGST vs CGST/SGST determination cannot be made without it.")
 
