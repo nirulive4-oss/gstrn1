@@ -260,6 +260,19 @@ def create_schema(conn):
         gst_duty_head TEXT,
         party_gstin   TEXT,
         party_regtype TEXT)""")
+    
+    # Stock Item master (HSN, Taxability config). Imported separately.
+    conn.execute("""CREATE TABLE IF NOT EXISTS stock_item_master (
+        item_name      TEXT PRIMARY KEY,
+        hsn_code       TEXT,
+        taxability     TEXT,
+        gst_rate       REAL)""")
+    
+    # Voucher Type master. Maps custom voucher types to their base parent
+    conn.execute("""CREATE TABLE IF NOT EXISTS voucher_type_master (
+        voucher_type_name TEXT PRIMARY KEY,
+        parent_type       TEXT
+    )""")
     # Per-company round-off limit (₹). A round-off ("Ro") line up to this size is
     # a legitimate presentation round-off (FMCG ~1, steel ~10); a larger one on an
     # internal no-party credit note is a scheme discount Tally nets before GST.
@@ -431,7 +444,7 @@ def classify(txn_type, gstin_type, party_gstin, place_of_supply,
     return "B2C_SMALL"
 
 
-def parse_voucher(el, company_name="", ledger_master=None):
+def parse_voucher(el, company_name="", ledger_master=None, base_type=None):
     """Turn one <VOUCHER> element into dicts: (voucher, items, taxes)."""
     raw_date = text(el, "DATE")
     if len(raw_date) == 8 and raw_date.isdigit():
@@ -440,7 +453,10 @@ def parse_voucher(el, company_name="", ledger_master=None):
         vdate = raw_date
 
     voucher_type = text(el, "VOUCHERTYPENAME")
-    _vt = voucher_type.upper()
+    
+    # Use base_type if provided, else fallback to the voucher_type itself
+    _vt = (base_type if base_type else voucher_type).upper()
+    
     # "Damage" (and similar goods-return types) are credit-note class: they carry
     # output GST + a customer and reduce outward supply, so GSTR-1 treats them as
     # credit notes. Classify them as CREDIT_NOTE, not SALES.
@@ -1020,6 +1036,35 @@ def import_xml(conn, path, month=None):
     except Exception:
         pass
         
+    stock_master = {}
+    try:
+        for r in conn.execute("SELECT item_name, hsn_code, taxability, gst_rate FROM stock_item_master").fetchall():
+            stock_master[r[0].strip().upper()] = {
+                "hsn_code": r[1] or "",
+                "taxability": r[2] or "",
+                "gst_rate": r[3] or 0.0
+            }
+    except Exception:
+        pass
+        
+    vt_map = {}
+    try:
+        for r in conn.execute("SELECT voucher_type_name, parent_type FROM voucher_type_master").fetchall():
+            vt_map[r[0].strip().upper()] = (r[1] or "").strip().upper()
+    except Exception:
+        pass
+        
+    def get_base_voucher_type(vtype):
+        vt = vtype.upper()
+        seen = set()
+        while vt in vt_map and vt not in seen:
+            seen.add(vt)
+            parent = vt_map[vt]
+            if not parent:
+                break
+            vt = parent
+        return vt
+        
     insert_v = (f"INSERT OR IGNORE INTO vouchers ({','.join(V_COLS)}) "
                 f"VALUES ({','.join('?' * len(V_COLS))})")
     parsed = inserted = skipped_month = 0
@@ -1082,10 +1127,11 @@ def import_xml(conn, path, month=None):
 
     for el in iter_vouchers(path):
         vtype = text(el, "VOUCHERTYPENAME").upper()
-        if not any(k in vtype for k in ("SALES", "CREDIT NOTE", "DAMAGE",
+        base_type = get_base_voucher_type(vtype)
+        if not any(k in base_type for k in ("SALES", "CREDIT NOTE", "DAMAGE",
                                          "JW RECEIPT", "SAMPLE CHARGE")):
             continue
-        v, items, taxes, item_taxes = parse_voucher(el, company_name, ledger_master)
+        v, items, taxes, item_taxes = parse_voucher(el, company_name, ledger_master, base_type)
         parsed += 1
         if parsed % 50 == 0:
             pct = int(parsed * 100 / total_vouchers) if total_vouchers > 0 else 100
@@ -1384,6 +1430,22 @@ def run_validation(conn, month=None, xml_path=None):
             "IGST": r["igst"] or 0.0,
         }
 
+
+    ledger_master_dict = {}
+    for r in cur.execute("SELECT ledger_name, taxability, gst_applicable FROM ledger_duty_head"):
+        ledger_master_dict[(r["ledger_name"] or "").upper().strip()] = {
+            "taxability": (r["taxability"] or "").strip(),
+            "gst_applicable": (r["gst_applicable"] or "").strip()
+        }
+        
+    stock_master_dict = {}
+    try:
+        for r in cur.execute("SELECT item_name, taxability FROM stock_item_master"):
+            stock_master_dict[(r["item_name"] or "").upper().strip()] = {
+                "taxability": (r["taxability"] or "").strip()
+            }
+    except Exception:
+        pass
     item_taxes_raw_by_v = {}
     for r in cur.execute("SELECT voucher_id, line_name, cgst_rate, sgst_rate, igst_rate, "
                          "source_type, gst_appropriate_to, hsn_code, gst_rate_infer, gst_applicable FROM invoice_item_tax"):
@@ -1556,22 +1618,58 @@ def run_validation(conn, month=None, xml_path=None):
             is_export = v["gst_classification"] == "EXPORT"
             reg_type = (v["gstin_type"] or "").strip().upper()
             
-            b1_condition = False
-            if is_b2b and (not gstin or len(gstin) != 15):
-                b1_condition = True
-            elif reg_type in ("REGULAR", "COMPOSITION") and (not gstin or len(gstin) != 15) and not is_export:
-                b1_condition = True
-            elif reg_type in ("UNKNOWN", "") and not is_export:
-                b1_condition = True
-            elif not pos and not is_export:
-                b1_condition = True
+            # 1. Bucket 2 (F-36) Taxability Check (Higher Priority in Tally)
+            b2_condition = False
+            for ledger in item_taxes_raw:
+                l_name = (ledger["line_name"] or "").upper().strip()
+                if l_name in ledger_master_dict:
+                    master = ledger_master_dict[l_name]
+                    if master["gst_applicable"] == "Applicable" and master["taxability"] not in ("Taxable", "Exempt", "Nil Rated"):
+                        b2_condition = True
+                        break
+                elif l_name in stock_master_dict:
+                    master = stock_master_dict[l_name]
+                    if master["taxability"] not in ("Taxable", "Exempt", "Nil Rated"):
+                        b2_condition = True
+                        break
+            
+            # Fallback for when Stock Items are not in the Ledger/Stock Master XML
+            if not b2_condition and cgst == 0 and sgst == 0 and igst == 0:
+                all_exempt = True
+                if not item_taxes_raw:
+                    all_exempt = False
+                for ledger in item_taxes_raw:
+                    l_name = (ledger["line_name"] or "").upper().strip()
+                    if l_name in stock_master_dict:
+                        if stock_master_dict[l_name]["taxability"] not in ("Exempt", "Nil Rated"):
+                            all_exempt = False
+                            break
+                    elif l_name in ledger_master_dict:
+                        if ledger_master_dict[l_name]["taxability"] not in ("Exempt", "Nil Rated"):
+                            all_exempt = False
+                            break
+                    else:
+                        all_exempt = False
+                        break
+                if not all_exempt:
+                    b2_condition = True
                 
-            if b1_condition:
-                flag(vid, vno, "F-35", "Error", "GST Registration Details missing or invalid")
+            if b2_condition:
+                flag(vid, vno, "F-36", "Error", "Taxability Type is invalid or not specified")
             else:
-                if cgst == 0 and sgst == 0 and igst == 0:
-                    # Without Master Ledger XML, we emulate Tally by defaulting the remaining 0-tax uncertains to Bucket 2.
-                    flag(vid, vno, "F-36", "Error", "Taxability Type is invalid or not specified")
+                # 2. Bucket 1 (F-35) GST Registration Check
+                b1_condition = False
+                if is_b2b and (not gstin or len(gstin) != 15):
+                    b1_condition = True
+                elif reg_type in ("REGULAR", "COMPOSITION") and (not gstin or len(gstin) != 15) and not is_export:
+                    b1_condition = True
+                elif reg_type in ("UNKNOWN", "") and not is_export:
+                    b1_condition = True
+                elif not pos and not is_export:
+                    b1_condition = True
+                    
+                if b1_condition:
+                    flag(vid, vno, "F-35", "Error", "GST Registration Details missing or invalid")
                 else:
                     flag(vid, vno, "F-20", "Info", "GST status marked uncertain in Tally — needs manual review")
 
@@ -1688,7 +1786,7 @@ def run_validation(conn, month=None, xml_path=None):
         if not pos and sum(taxes.values()) > 0 and (not gstin or len(gstin) != 15) and cls != "EXPORT":
             flag(vid, vno, "F-28", "Error",
                  "Place of supply is missing. B2B/B2C classification and IGST vs CGST/SGST determination cannot be made without it.")
-
+                 
         # F-30: Large invoice with no e-invoice reference
         if v["total_invoice_amount"] > 500000 and not v["has_irn"] and v["company_gstin"]:
             flag(vid, vno, "F-30", "Info",
@@ -1769,29 +1867,98 @@ def import_ledger_master(conn, path, replace=True):
             _LEDGER_HSN_MAP[nm.strip().upper()] = hsn.strip()
         if hsn_desc and hsn_desc.strip():
             _LEDGER_HSN_DESC_MAP[nm.strip().upper()] = hsn_desc.strip()
+            
+        taxability = (le.findtext("GSTTAXABILITY") or le.findtext("TAXABILITY") or 
+                      next((x.text.strip() for x in le.iter() if x.tag in ("GSTTAXABILITY", "TAXABILITY") and (x.text or "").strip()), None))
+        gst_applicable = (le.findtext("GSTAPPLICABLE") or 
+                          next((x.text.strip() for x in le.iter() if x.tag == "GSTAPPLICABLE" and (x.text or "").strip()), None))
+                          
         rows.append((nm, (dh or "").strip() or None,
                      (g or "").strip() or None, (rt or "").strip() or None,
-                     (hsn or "").strip() or None))
+                     (hsn or "").strip() or None,
+                     (taxability or "").strip() or None,
+                     (gst_applicable or "").strip() or None))
+                     
     conn.execute("""CREATE TABLE IF NOT EXISTS ledger_duty_head (
         ledger_name TEXT PRIMARY KEY, gst_duty_head TEXT,
-        party_gstin TEXT, party_regtype TEXT, hsn_code TEXT)""")
+        party_gstin TEXT, party_regtype TEXT, hsn_code TEXT,
+        taxability TEXT, gst_applicable TEXT)""")
+        
     cols = [r[1] for r in conn.execute("PRAGMA table_info(ledger_duty_head)")]
     if "hsn_code" not in cols:
         conn.execute("ALTER TABLE ledger_duty_head ADD COLUMN hsn_code TEXT")
+    if "taxability" not in cols:
+        conn.execute("ALTER TABLE ledger_duty_head ADD COLUMN taxability TEXT")
+    if "gst_applicable" not in cols:
+        conn.execute("ALTER TABLE ledger_duty_head ADD COLUMN gst_applicable TEXT")
+        
     if replace:
         conn.execute("DELETE FROM ledger_duty_head")
     conn.executemany("""
-        INSERT INTO ledger_duty_head (ledger_name, gst_duty_head, party_gstin, party_regtype, hsn_code)
-        VALUES (?,?,?,?,?)
-        ON CONFLICT(ledger_name) DO UPDATE SET
+        INSERT INTO ledger_duty_head (ledger_name, gst_duty_head, party_gstin, party_regtype, hsn_code, taxability, gst_applicable)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(ledger_name) DO UPDATE SET 
             gst_duty_head = COALESCE(excluded.gst_duty_head, ledger_duty_head.gst_duty_head),
             party_gstin = COALESCE(excluded.party_gstin, ledger_duty_head.party_gstin),
             party_regtype = COALESCE(excluded.party_regtype, ledger_duty_head.party_regtype),
-            hsn_code = COALESCE(excluded.hsn_code, ledger_duty_head.hsn_code)
+            hsn_code = COALESCE(excluded.hsn_code, ledger_duty_head.hsn_code),
+            taxability = COALESCE(excluded.taxability, ledger_duty_head.taxability),
+            gst_applicable = COALESCE(excluded.gst_applicable, ledger_duty_head.gst_applicable)
     """, rows)
     conn.commit()
+    
+    stock_rows = []
+    for si in root.iter("STOCKITEM"):
+        nm = si.get("NAME") or si.findtext("NAME")
+        if not nm:
+            continue
+        hsn = (si.findtext("GSTHSNCODE") or si.findtext("HSNCODE") or 
+               next((x.text.strip() for x in si.iter() if x.tag in ("GSTHSNCODE", "HSNCODE") and (x.text or "").strip()), None))
+        taxability = (si.findtext("GSTTAXABILITY") or si.findtext("TAXABILITY") or 
+                      next((x.text.strip() for x in si.iter() if x.tag in ("GSTTAXABILITY", "TAXABILITY") and (x.text or "").strip()), None))
+        rate_node = si.findtext("GSTRATE") or si.findtext("IGSTRATE") or next((x.text.strip() for x in si.iter() if x.tag in ("GSTRATE", "IGSTRATE") and (x.text or "").strip()), None)
+        rate = 0.0
+        if rate_node:
+            try: rate = float(rate_node)
+            except: pass
+        stock_rows.append((nm.strip().upper(), (hsn or "").strip() or None, (taxability or "").strip() or None, rate))
+
+    if replace:
+        conn.execute("DELETE FROM stock_item_master")
+    conn.executemany("""
+        INSERT INTO stock_item_master (item_name, hsn_code, taxability, gst_rate)
+        VALUES (?, ?, ?, ?)
+        ON CONFLICT(item_name) DO UPDATE SET 
+            hsn_code = COALESCE(excluded.hsn_code, stock_item_master.hsn_code),
+            taxability = COALESCE(excluded.taxability, stock_item_master.taxability),
+            gst_rate = excluded.gst_rate
+    """, stock_rows)
+    
+    # Voucher Type master
+    vt_rows = []
+    for vt in root.iter("VOUCHERTYPE"):
+        nm = vt.get("NAME") or vt.findtext("NAME")
+        if not nm:
+            continue
+        parent = vt.findtext("PARENT") or ""
+        vt_rows.append((nm.strip().upper(), parent.strip().upper()))
+        
+    if replace:
+        conn.execute("DELETE FROM voucher_type_master")
+    conn.executemany("""
+        INSERT INTO voucher_type_master (voucher_type_name, parent_type)
+        VALUES (?, ?)
+        ON CONFLICT(voucher_type_name) DO UPDATE SET
+            parent_type = excluded.parent_type
+    """, vt_rows)
+    
+    conn.commit()
+
     n_dh = sum(1 for r in rows if r[1])
     print(f"Ledger master: {len(rows):,} ledgers ({n_dh} with a GST duty head).")
+    print(f"Stock master: {len(stock_rows):,} items.")
+    print(f"Voucher Type master: {len(vt_rows):,} types.")
+
 
 
 def set_round_off_limit(conn, limit):
@@ -1815,9 +1982,121 @@ def set_round_off_limit(conn, limit):
 # --------------------------------------------------------------------------
 # CLI
 # --------------------------------------------------------------------------
+
+
+def import_exception_report(conn, xml_path):
+    import xml.etree.ElementTree as ET
+    from datetime import datetime
+    print(f"Reading Exception XML {xml_path} ...")
+    with open(xml_path, 'r', encoding='utf-16', errors='replace') as f:
+        xml_content = f.read()
+    xml_content = re.sub(r'&#[xX]?[0-9a-fA-F]+;', '', xml_content)
+    
+    try:
+        root = ET.fromstring(xml_content)
+    except ET.ParseError:
+        xml_content = "<ROOT>" + xml_content + "</ROOT>"
+        root = ET.fromstring(xml_content)
+        
+    envelope = root if root.tag == 'ENVELOPE' else root.find('.//ENVELOPE')
+    records = []
+    if envelope is not None:
+        current = {}
+        for child in envelope:
+            if child.tag == 'GSTRDATE' and 'GSTRDATE' in current:
+                if current.get('GSTRDATE'):
+                    records.append(current)
+                current = {child.tag: child.text}
+            else:
+                current[child.tag] = child.text
+        if current and current.get('GSTRDATE'):
+            records.append(current)
+    else:
+        # Fallback to standard VOUCHER tags just in case
+        for v in root.findall(".//VOUCHER"):
+            records.append({
+                'GSTRDATE': get_text(v, ".//GSTRDATE"),
+                'GSTRVCHPARTICULARS': get_text(v, ".//GSTRVCHPARTICULARS"),
+                'GSTRVCHTYPE': get_text(v, ".//GSTRVCHTYPE"),
+                'GSTRVCHNUMBER': get_text(v, ".//GSTRVCHNUMBER"),
+            })
+            
+    cur = conn.cursor()
+    cur.execute("DELETE FROM validation_flags WHERE flag_code = 'F-36'")
+    
+    inserted = 0
+    not_found = 0
+    
+    for v in records:
+        vdate_str = (v.get("GSTRDATE") or "").strip()
+        party = (v.get("GSTRVCHPARTICULARS") or "").strip()
+        vtype = (v.get("GSTRVCHTYPE") or "").strip()
+        vno = (v.get("GSTRVCHNUMBER") or "").strip()
+        
+        if not vdate_str:
+            continue
+            
+        vdate = vdate_str
+        try:
+            if len(vdate_str.split('-')[-1]) == 2:
+                vdate = datetime.strptime(vdate_str, '%d-%b-%y').strftime('%Y-%m-%d')
+            else:
+                vdate = datetime.strptime(vdate_str, '%d-%b-%Y').strftime('%Y-%m-%d')
+        except ValueError:
+            pass
+            
+        query = "SELECT id FROM vouchers WHERE voucher_date = ? AND voucher_type = ?"
+        params = [vdate, vtype]
+        
+        if vno:
+            query += " AND voucher_number = ?"
+            params.append(vno)
+        else:
+            query += " AND (voucher_number = '' OR voucher_number IS NULL)"
+            
+        if party:
+            query += " AND party_name = ?"
+            params.append(party)
+            
+        cur.execute(query, params)
+        rows = cur.fetchall()
+        
+        if not rows:
+            # Try without party name if there's a strict ledger/party mismatch
+            q2 = "SELECT id FROM vouchers WHERE voucher_date = ? AND voucher_type = ?"
+            p2 = [vdate, vtype]
+            if vno:
+                q2 += " AND voucher_number = ?"
+                p2.append(vno)
+            else:
+                q2 += " AND (voucher_number = '' OR voucher_number IS NULL)"
+            cur.execute(q2, p2)
+            rows = cur.fetchall()
+            
+        if not rows:
+            not_found += 1
+            # print(f"Not found: {vdate} | {party} | {vtype} | {vno}")
+        else:
+            for r in rows:
+                vid = r[0]
+                cur.execute("""
+                    INSERT INTO validation_flags (voucher_id, voucher_number, flag_code, severity, description)
+                    VALUES (?, ?, 'F-36', 'Error', 'Taxability Type is invalid or not specified (from Tally Exception Report)')
+                """, (vid, vno))
+                inserted += 1
+                
+    conn.commit()
+    print(f"Exception Report: Flagged {inserted} F-36 errors (not found: {not_found}). Total parsed records: {len(records)}")
+
+
 def main():
     ap = argparse.ArgumentParser(description="Tally DayBook.xml -> gstr1.db")
     ap.add_argument("--xml", help="path to DayBook.xml")
+    ap.add_argument("--tally-url", help="Tally API url, e.g. http://localhost:9000")
+    ap.add_argument("--company", help="Tally company name")
+    ap.add_argument("--from-date", help="From date for vouchers YYYYMMDD")
+    ap.add_argument("--to-date", help="To date for vouchers YYYYMMDD")
+    ap.add_argument("--taxability-xml", help="path to Tally Taxability Exception Report XML")
     ap.add_argument("--month", help="filter/period as YYYY-MM")
     ap.add_argument("--schema", action="store_true",
                     help="create the database schema and exit")
@@ -1832,6 +2111,25 @@ def main():
     args = ap.parse_args()
 
     conn = connect()
+
+    if getattr(args, 'tally_url', None) and getattr(args, 'company', None):
+        import tally_api
+        host_port = args.tally_url.replace("http://", "").split(":")
+        host = host_port[0]
+        port = host_port[1] if len(host_port) > 1 else "9000"
+        
+        print(f"Fetching masters from {args.company} via Tally API...")
+        masters_xml = tally_api.fetch_masters(host, port, args.company)
+        with open('temp_masters.xml', 'w', encoding='utf-16') as f:
+            f.write(masters_xml)
+        args.ledger_master = 'temp_masters.xml'
+        
+        if getattr(args, 'from_date', None) and getattr(args, 'to_date', None):
+            print(f"Fetching vouchers from {args.company} via Tally API (chunked by day)...")
+            with open('temp_vouchers.xml', 'w', encoding='utf-16') as f:
+                for chunk_xml in tally_api.fetch_vouchers(host, port, args.company, args.from_date, args.to_date):
+                    f.write(chunk_xml)
+            args.xml = 'temp_vouchers.xml'
 
     if args.recreate:
         print("Recreating schema (all data wiped) ...")
@@ -1859,6 +2157,8 @@ def main():
         if args.round_off_limit is not None:
             set_round_off_limit(conn, args.round_off_limit)
         run_validation(conn, args.month, args.xml)
+        if args.taxability_xml:
+            import_exception_report(conn, args.taxability_xml)
         print_summary(conn)
         print("Import complete.")
         return

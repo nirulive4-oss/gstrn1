@@ -28,11 +28,11 @@ except ImportError:                                              # pragma: no co
     pass
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-# Data lives ONLY in memory — no .db file is written to disk. A shared-cache
-# in-memory database is kept alive by one "keeper" connection for the life of
-# the process; each request opens its own connection to the same shared cache.
-MEM_URI = "file:gstr1_mem?mode=memory&cache=shared"
-_keeper = sqlite3.connect(MEM_URI, uri=True)
+# We use the disk-based SQLite DB so the launcher can update it via Tally API
+from tally_xml_to_db import db_path
+MEM_URI = db_path()
+# We don't need a keeper for disk DB, but we keep the variable for compatibility
+_keeper = sqlite3.connect(MEM_URI)
 _load_lock = threading.Lock()
 CONFIG_FILE = os.path.join(BASE_DIR, "launcher_config.json")
 PORT = int(os.environ.get("PORT", "5000"))
@@ -40,6 +40,12 @@ DEBUG = os.environ.get("FLASK_DEBUG", "false").strip().lower() in ("1", "true", 
 
 app = Flask(__name__, static_folder=None)
 CORS(app)
+
+import logging
+class PingFilter(logging.Filter):
+    def filter(self, record):
+        return 'GET /api/launcher-ping' not in record.getMessage()
+logging.getLogger("werkzeug").addFilter(PingFilter())
 
 # Tally "non-values" treated as a blank company GSTIN (matches the parser and
 # the dashboard's isBlankVal rule).
@@ -51,81 +57,24 @@ _BLANKISH = {"", "not applicable", "na", "n/a", "0"}
 # ---------------------------------------------------------------------------
 
 def get_db():
-    conn = sqlite3.connect(MEM_URI, uri=True)
+    conn = sqlite3.connect(db_path())
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     return conn
 
 
 def load_month_into_memory():
-    """(Re)build the in-memory database from the month's Sales + Credit XML named
-    in launcher_config.json — parsed straight into memory, nothing written to
-    disk. Applies the ledger master and round-off limit. Called at server start
-    and by POST /api/reload, so 'whatever month you give' is computed fresh."""
-    import json
+    """Stubbed out because the launcher now syncs directly from Tally into 
+    the persistent gstr1.db. We no longer wipe the DB or parse XML files 
+    at server startup!"""
     with _load_lock:
         conn = get_db()
         try:
-            recreate_schema(conn)          # clear any previously loaded month
+            n = conn.execute("SELECT COUNT(*) FROM vouchers").fetchone()[0]
         except Exception:
-            create_schema(conn)
-        cfg = {}
-        if os.path.exists(CONFIG_FILE):
-            try:
-                with open(CONFIG_FILE, encoding="utf-8") as fh:
-                    cfg = json.load(fh)
-            except (OSError, ValueError):
-                cfg = {}
-        files = cfg.get("calc_files") or ([cfg["xml"]] if cfg.get("xml") else [])
-        month = (cfg.get("month") or "").strip() or None
-        # Support several branch masters (ledger_masters); fall back to the single
-        # ledger_master for older configs.
-        masters = cfg.get("ledger_masters") or (
-            [cfg["ledger_master"]] if cfg.get("ledger_master") else [])
-        masters = [m for m in masters if m and os.path.exists(m)]
-        roff = cfg.get("round_off_limit")
-        for i, master in enumerate(masters):
-            try:
-                # First master replaces the table; the rest append (merge by name).
-                import_ledger_master(conn, master, replace=(i == 0))
-            except Exception as e:                       # noqa: BLE001
-                print(f"[in-memory] ledger master import failed "
-                      f"({os.path.basename(master)}): {e}", flush=True)
-        loaded = 0
-        for f in files:
-            if not (f and os.path.exists(f)):
-                print(f"[in-memory] file not found, skipped: {f}", flush=True)
-                continue
-            try:
-                before = conn.execute("SELECT COUNT(*) FROM vouchers").fetchone()[0]
-                import_xml(conn, f, month)
-                after = conn.execute("SELECT COUNT(*) FROM vouchers").fetchone()[0]
-                eff_month = month
-                if month and after == before:
-                    # The Month filter matched no voucher in this file (e.g. the
-                    # file is a different month, or Month was left stale). Load it
-                    # unfiltered so a mismatched Month never silently drops data.
-                    print(f"[in-memory] Month '{month}' matched nothing in "
-                          f"{os.path.basename(f)}; loading the whole file instead.",
-                          flush=True)
-                    import_xml(conn, f, None)
-                    eff_month = None
-                run_validation(conn, eff_month, f)
-                loaded += 1
-            except Exception as e:                       # noqa: BLE001
-                print(f"[in-memory] import failed for {os.path.basename(f)}: {e}",
-                      flush=True)
-        if roff not in (None, ""):
-            try:
-                set_round_off_limit(conn, float(roff))
-            except (TypeError, ValueError):
-                pass
-        conn.commit()
-        n = conn.execute("SELECT COUNT(*) FROM vouchers").fetchone()[0]
+            n = 0
         conn.close()
-        print(f"[in-memory] loaded {loaded} file(s), {n} vouchers "
-              f"(month={month or 'all'}).", flush=True)
-        return {"files_loaded": loaded, "vouchers": n, "month": month}
+        return {"files_loaded": 0, "vouchers": n, "month": "all"}
 
 
 def ok(data, meta=None):
@@ -364,7 +313,7 @@ def companies():
     rows = conn.execute(
         """SELECT COALESCE(NULLIF(company_gstin,''), company_name) AS company_id,
                   MAX(COALESCE(company_gstin,'')) AS gstin,
-                  MAX(COALESCE(company_name,''))  AS company_name,
+                  MIN(COALESCE(company_name,''))  AS company_name,
                   MAX(COALESCE(supplier_state,'')) AS supplier_state,
                   COUNT(*) AS voucher_count,
                   MIN(voucher_date) AS first_date, MAX(voucher_date) AS last_date
@@ -1234,8 +1183,21 @@ def vouchers():
     rows = conn.execute(
         f"""SELECT v.id, v.voucher_number, v.voucher_date, v.party_name,
                    v.party_gstin, v.branch, v.gst_classification, v.txn_type,
-                   v.total_invoice_amount, {_MONEY_COLS}
-            FROM vouchers v WHERE {where}
+                   v.total_invoice_amount,
+                   COALESCE(i.taxable, 0) AS taxable,
+                   COALESCE(t.igst, 0) AS igst, COALESCE(t.cgst, 0) AS cgst, 
+                   COALESCE(t.sgst, 0) AS sgst, COALESCE(t.cess, 0) AS cess
+            FROM vouchers v
+            LEFT JOIN (SELECT voucher_id, SUM(amount) AS taxable FROM invoice_items GROUP BY voucher_id) i ON v.id = i.voucher_id
+            LEFT JOIN (
+                SELECT voucher_id,
+                       SUM(CASE WHEN tax_type = 'IGST' THEN amount ELSE 0 END) AS igst,
+                       SUM(CASE WHEN tax_type = 'CGST' THEN amount ELSE 0 END) AS cgst,
+                       SUM(CASE WHEN tax_type = 'SGST' THEN amount ELSE 0 END) AS sgst,
+                       SUM(CASE WHEN tax_type = 'CESS' THEN amount ELSE 0 END) AS cess
+                FROM tax_entries GROUP BY voucher_id
+            ) t ON v.id = t.voucher_id
+            WHERE {where}
             ORDER BY v.voucher_date, v.voucher_number
             LIMIT ? OFFSET ?""",
         params + [per_page, (page - 1) * per_page]).fetchall()
@@ -1601,12 +1563,18 @@ def not_found(_e):
 
 if __name__ == "__main__":
     ip = local_ip()
-    res = load_month_into_memory()          # parse the configured month into memory
+    
+    # Query current DB status instead of wiping it
+    conn = get_db()
+    try:
+        vouchers = conn.execute("SELECT COUNT(*) FROM vouchers").fetchone()[0]
+    except Exception:
+        vouchers = 0
+        
     print("=" * 56)
     print("  GSTR-1 API server — Trofeo Solution")
-    print(f"  Storage  : in-memory (no .db file on disk)")
-    print(f"  Loaded   : {res['files_loaded']} file(s), {res['vouchers']} vouchers "
-          f"(month={res['month'] or 'all'})")
+    print(f"  Storage  : disk-based gstr1.db")
+    print(f"  Loaded   : {vouchers} vouchers")
     print(f"  Local    : http://127.0.0.1:{PORT}")
     print(f"  Network  : http://{ip}:{PORT}   <- use this on other laptops")
     print("=" * 56)

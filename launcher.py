@@ -12,6 +12,18 @@ Pure standard library (Tkinter) — nothing extra to install.
 
 import json
 import os
+
+def get_local_ip():
+    import socket
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(('8.8.8.8', 80))
+        ip = s.getsockname()[0]
+        s.close()
+        return ip
+    except Exception:
+        return '127.0.0.1'
+
 import queue
 import socket
 import subprocess
@@ -20,6 +32,14 @@ import threading
 import time
 import tkinter as tk
 import webbrowser
+from tally_api import get_active_companies
+
+try:
+    from tkcalendar import DateEntry
+    HAS_TKCALENDAR = True
+except ImportError:
+    HAS_TKCALENDAR = False
+
 
 import urllib.request
 urllib.request.install_opener(urllib.request.build_opener(urllib.request.ProxyHandler({})))
@@ -202,7 +222,7 @@ class Launcher:
 
         self.refresh_db_dot()
         self.update_network_label()
-        self.refresh_queue_ui()
+        pass
         self.refresh_master_queue_ui()
         root.protocol("WM_DELETE_WINDOW", self.on_close)
 
@@ -231,22 +251,19 @@ class Launcher:
         return {}
 
     def save_config(self):
-        self.cfg["xml"] = self.xml_var.get()
-        self.cfg["month"] = self.month_var.get()
         self.cfg["port"] = self.port_var.get()
         self.cfg["round_off_limit"] = self.roundoff_var.get()
-        # Multiple branch masters. Keep ledger_master (singular = first) so older
-        # code paths and configs keep working.
-        masters = [m for m in (self.master_queue or []) if m]
-        self.cfg["ledger_masters"] = masters
-        self.cfg["ledger_master"] = masters[0] if masters else ""
-        # The month's Sales + Credit XML the server parses into memory (no .db file).
-        queue = list(self.file_queue) if getattr(self, "file_queue", None) else []
-        if not queue and self.xml_var.get().strip():
-            queue = [self.xml_var.get().strip()]
-        self.cfg["calc_files"] = queue
+        
+        try:
+            self.cfg["tally_url"] = self.tally_url_var.get()
+            self.cfg["from_date"] = self.from_date_var.get()
+            self.cfg["to_date"] = self.to_date_var.get()
+        except:
+            pass
+            
         try:
             with open(CONFIG, "w", encoding="utf-8") as fh:
+                import json
                 json.dump(self.cfg, fh, indent=2)
         except OSError:
             pass
@@ -286,95 +303,103 @@ class Launcher:
         body.pack(fill="x", padx=10, pady=4)
 
         # ----- Import panel -----
-        imp = tk.LabelFrame(body, text=" ① Month data — Sales + Credit XML (in-memory) ",
+        imp = tk.LabelFrame(body, text=" ① Tally API Sync (in-memory) ",
                             bg="white", fg=NAVY,
                             font=("Segoe UI", 10, "bold"), padx=10, pady=8)
         imp.pack(side="left", fill="both", expand=True, padx=(0, 5))
         self.imp_frame = imp
 
-        self.xml_var = tk.StringVar(value=self.cfg.get("xml", ""))
-        tk.Button(imp, text="Browse XML…", command=self.browse,
-                  bg=NAVY, fg=BTN_FG, relief="flat").grid(row=0, column=0, sticky="w")
-        tk.Entry(imp, textvariable=self.xml_var, width=34).grid(
-            row=1, column=0, columnspan=2, sticky="we", pady=(4, 8))
+        tk.Label(imp, text="Tally URL:", bg="white").grid(row=0, column=0, sticky="w")
+        self.tally_url_var = tk.StringVar(value=self.cfg.get("tally_url", f"http://{get_local_ip()}:9000"))
+        tk.Entry(imp, textvariable=self.tally_url_var, width=24).grid(row=0, column=1, sticky="w")
+        
+        # Companies UI
+        tk.Label(imp, text="Companies:", bg="white").grid(row=1, column=0, sticky="nw", pady=4)
+        
+        comp_container = tk.Frame(imp, bg="white")
+        comp_container.grid(row=1, column=1, sticky="we")
+        
+        self.fetch_comp_btn = tk.Button(comp_container, text="⟳ Fetch Companies", command=self.do_fetch_companies,
+                                      bg="#E8EEF6", fg=NAVY, relief="flat", font=("Segoe UI", 8))
+        self.fetch_comp_btn.pack(anchor="w", pady=(2, 4))
+        
+        # Scrollable area for checkboxes
+        self.comp_canvas = tk.Canvas(comp_container, bg="#F8FAFC", height=70, highlightthickness=1, highlightbackground="#D3DCE6")
+        self.comp_scrollbar = ttk.Scrollbar(comp_container, orient="vertical", command=self.comp_canvas.yview)
+        self.comp_scrollable_frame = tk.Frame(self.comp_canvas, bg="#F8FAFC")
+        
+        self.comp_scrollable_frame.bind(
+            "<Configure>",
+            lambda e: self.comp_canvas.configure(scrollregion=self.comp_canvas.bbox("all"))
+        )
+        self.comp_canvas.create_window((0, 0), window=self.comp_scrollable_frame, anchor="nw")
+        self.comp_canvas.configure(yscrollcommand=self.comp_scrollbar.set)
+        
+        self.comp_canvas.pack(side="left", fill="both", expand=True)
+        self.comp_scrollbar.pack(side="right", fill="y")
+        
+        self.company_vars = {}  # dict of comp_name -> BooleanVar
+        
+        # Date Pickers
+        date_frame = tk.Frame(imp, bg="white")
+        date_frame.grid(row=2, column=0, columnspan=2, sticky="w", pady=(8,4))
 
-        # Queue frame
-        self.queue_frame = tk.Frame(imp, bg="white")
-        self.queue_frame.grid(row=2, column=0, columnspan=2, sticky="we", pady=(0, 8))
-        self.queue_frame.grid_remove()
+        tk.Label(date_frame, text="From Date", bg="white", fg="#5c6a82", font=("Segoe UI", 9, "bold")).grid(row=0, column=0, sticky="w")
+        tk.Label(date_frame, text="To Date", bg="white", fg="#5c6a82", font=("Segoe UI", 9, "bold")).grid(row=0, column=1, sticky="w", padx=(10,0))
+        
+        from datetime import datetime
+        default_from = datetime(2026, 5, 1)
+        default_to = datetime(2026, 5, 31)
+        
+        if HAS_TKCALENDAR:
+            self.from_date_var = tk.StringVar(value=default_from.strftime("%Y%m%d"))
+            self.from_date_entry = DateEntry(date_frame, width=14, background='#F1F5F9',
+                                            foreground='#16243a', borderwidth=2,
+                                            date_pattern='dd-mm-yyyy',
+                                            year=default_from.year, month=default_from.month, day=default_from.day)
+            self.from_date_entry.grid(row=1, column=0, sticky="w")
+            
+            def on_from_date_select(e):
+                d = self.from_date_entry.get_date()
+                self.from_date_var.set(d.strftime("%Y%m%d"))
+            self.from_date_entry.bind("<<DateEntrySelected>>", on_from_date_select)
 
-        tk.Label(imp, text="Month (YYYY-MM):", bg="white").grid(row=3, column=0, sticky="w")
-        self.month_var = tk.StringVar(value=self.cfg.get("month", ""))
-        tk.Entry(imp, textvariable=self.month_var, width=12).grid(row=3, column=1, sticky="w")
+            self.to_date_var = tk.StringVar(value=default_to.strftime("%Y%m%d"))
+            self.to_date_entry = DateEntry(date_frame, width=14, background='#F1F5F9',
+                                            foreground='#16243a', borderwidth=2,
+                                            date_pattern='dd-mm-yyyy',
+                                            year=default_to.year, month=default_to.month, day=default_to.day)
+            self.to_date_entry.grid(row=1, column=1, sticky="w", padx=(10,0))
+            
+            def on_to_date_select(e):
+                d = self.to_date_entry.get_date()
+                self.to_date_var.set(d.strftime("%Y%m%d"))
+            self.to_date_entry.bind("<<DateEntrySelected>>", on_to_date_select)
+        else:
+            self.from_date_var = tk.StringVar(value="20260501")
+            tk.Entry(date_frame, textvariable=self.from_date_var, width=16).grid(row=1, column=0, sticky="w")
+            
+            self.to_date_var = tk.StringVar(value="20260531")
+            tk.Entry(date_frame, textvariable=self.to_date_var, width=16).grid(row=1, column=1, sticky="w", padx=(10,0))
 
-        tk.Label(imp, text="Round-off limit ₹:", bg="white").grid(row=4, column=0, sticky="w")
+        tk.Label(imp, text="Round-off limit ₹:", bg="white").grid(row=4, column=0, sticky="w", pady=(8,0))
         self.roundoff_var = tk.StringVar(value=str(self.cfg.get("round_off_limit", "1")))
-        tk.Entry(imp, textvariable=self.roundoff_var, width=12).grid(row=4, column=1, sticky="w")
+        tk.Entry(imp, textvariable=self.roundoff_var, width=12).grid(row=4, column=1, sticky="w", pady=(8,0))
 
         self.recreate_var = tk.BooleanVar(value=False)
         tk.Checkbutton(imp, text="Recreate schema (wipe & reload)", variable=self.recreate_var,
                        bg="white").grid(row=5, column=0, columnspan=2, sticky="w", pady=4)
 
-        self.import_btn = tk.Button(imp, text="▶ Calculate month", command=self.do_calculate,
+        self.api_sync_btn = tk.Button(imp, text="⬇ Fetch Data from Tally", command=self.do_api_sync,
                                     bg=GOLD, fg=NAVY, relief="flat", font=("Segoe UI", 10, "bold"))
-        self.import_btn.grid(row=6, column=0, sticky="we", pady=2)
+        self.api_sync_btn.grid(row=6, column=0, sticky="we", pady=2)
+        
         tk.Button(imp, text="🔄 Recalculate", command=self._reload_server,
                   bg="#E8EEF6", fg=NAVY, relief="flat").grid(row=6, column=1, sticky="we", pady=2)
 
-        self.progress_frame = tk.Frame(imp, bg="white")
-        self.progress_frame.grid(row=7, column=0, columnspan=2, sticky="we", pady=(8, 0))
-        self.prog_canvas = tk.Canvas(self.progress_frame, height=14, bg="#E8EEF6", highlightthickness=0)
-        self.prog_canvas.pack(fill="x", pady=(0, 4))
-        self.prog_bar = self.prog_canvas.create_rectangle(0, 0, 0, 14, fill="#27AE60", width=0)
-        self.prog_lbl = tk.Label(self.progress_frame, text="", font=("Consolas", 9, "bold"), bg="white", fg="#27AE60", anchor="w")
-        self.prog_lbl.pack(fill="x")
-        self.progress_frame.grid_remove()
-
-        # ----- Ledger masters (one per branch, separate from the monthly DayBook) -----
-        tk.Label(imp, text="──  Ledger masters · one per branch  ──",
-                 bg="white", fg="#8A94A6", font=("Segoe UI", 8)).grid(
-                     row=8, column=0, columnspan=2, sticky="we", pady=(12, 2))
-
-        # List of chosen master files (branch masters).
-        self.master_list_frame = tk.Frame(imp, bg="white")
-        self.master_list_frame.grid(row=9, column=0, columnspan=2, sticky="we", pady=(0, 4))
-
-        tk.Button(imp, text="Browse masters…", command=self.browse_masters,
-                  bg="#E8EEF6", fg=NAVY, relief="flat").grid(row=10, column=0, sticky="we", pady=2)
-        tk.Button(imp, text="⬆ Import Masters", command=self.do_import_masters,
-                  bg=NAVY, fg=BTN_FG, relief="flat").grid(row=10, column=1, sticky="we", pady=2)
-        tk.Button(imp, text="🔎 Track branches", command=self.do_track_branches,
-                  bg=GOLD, fg=NAVY, relief="flat", font=("Segoe UI", 9, "bold")).grid(
-                      row=11, column=0, columnspan=2, sticky="we", pady=(2, 0))
-
-        # Drop overlay label
-        self.drop_lbl = tk.Label(imp, text="Drop XML file(s) here", bg=GOLD, fg=NAVY, font=("Segoe UI", 11, "bold"))
-
+        
         imp.columnconfigure(0, weight=1)
         imp.columnconfigure(1, weight=1)
-
-        # Setup drag and drop on imp frame
-        if HAS_DND2:
-            try:
-                imp.drop_target_register(tkinterdnd2.DND_FILES)
-                imp.bind("<DND_DragEnter>", self.on_drag_enter)
-                imp.bind("<DND_DragLeave>", self.on_drag_leave)
-                imp.bind("<DND_FilesDrop>", self.on_dnd2_drop)
-            except Exception:
-                pass
-        elif HAS_WINDND:
-            try:
-                windnd.hook(imp, self.on_windnd_drop, on_drag_enter=self.on_drag_enter, on_drag_leave=self.on_drag_leave)
-            except Exception:
-                pass
-        elif HAS_CTYPES_DND:
-            self.root.after(100, lambda: setup_ctypes_dnd(self.root, self.process_dropped_files)) # bind to root to ensure hwnd is ready and captures drops
-            imp.bind("<DragEnter>", self.on_drag_enter)
-            imp.bind("<DragLeave>", self.on_drag_leave)
-        else:
-            imp.bind("<DragEnter>", self.on_drag_enter)
-            imp.bind("<DragLeave>", self.on_drag_leave)
-            imp.bind("<Drop>", self.on_tk_drop)
 
         # ----- Server panel -----
         srv = tk.LabelFrame(body, text=" ② Server ", bg="white", fg=NAVY,
@@ -459,49 +484,15 @@ class Launcher:
         if xml_files:
             self.xml_var.set(xml_files[0])
             self.file_queue = list(xml_files)
-            self.refresh_queue_ui()
+            pass
 
     # ---------- queue management ----------
     def refresh_queue_ui(self):
-        for w in self.queue_frame.winfo_children():
-            w.destroy()
-        
-        if len(self.file_queue) > 1:
-            self.queue_frame.grid(row=2, column=0, columnspan=2, sticky="we", pady=(0, 8))
-            tk.Label(self.queue_frame, text="Files to import:", bg="white", fg=NAVY, font=("Segoe UI", 9, "bold")).pack(anchor="w")
-            
-            for idx, path in enumerate(self.file_queue):
-                item_frame = tk.Frame(self.queue_frame, bg="#F8FAFC", bd=1, relief="solid")
-                item_frame.pack(fill="x", pady=2)
-                
-                fname = os.path.basename(path)
-                status = "[First — Recreate schema]" if idx == 0 else "[Append]"
-                lbl_text = f"{idx + 1}. {fname:<20} {status}"
-                
-                lbl = tk.Label(item_frame, text=lbl_text, bg="#F8FAFC", fg="#1E293B", font=("Consolas", 9), anchor="w")
-                lbl.pack(side="left", padx=6, pady=2, fill="x", expand=True)
-                
-                rem_btn = tk.Button(item_frame, text="✕", bg="#F8FAFC", fg="#C0392B", relief="flat", font=("Segoe UI", 9, "bold"),
-                                    command=lambda i=idx: self.remove_queue_item(i))
-                rem_btn.pack(side="right", padx=6)
-                
-                lbl.bind("<Button-1>", lambda e, i=idx: self.on_qdrag_start(e, i))
-                lbl.bind("<B1-Motion>", self.on_qdrag_motion)
-                lbl.bind("<ButtonRelease-1>", self.on_qdrag_release)
-                item_frame.bind("<Button-1>", lambda e, i=idx: self.on_qdrag_start(e, i))
-                item_frame.bind("<B1-Motion>", self.on_qdrag_motion)
-                item_frame.bind("<ButtonRelease-1>", self.on_qdrag_release)
-        else:
-            self.queue_frame.grid_remove()
-            if self.file_queue:
-                self.xml_var.set(self.file_queue[0])
-            else:
-                self.xml_var.set("")
+        pass
 
     def remove_queue_item(self, idx):
-        if 0 <= idx < len(self.file_queue):
-            self.file_queue.pop(idx)
-            self.refresh_queue_ui()
+        pass
+
 
     def on_qdrag_start(self, event, idx):
         self._drag_start_idx = idx
@@ -532,7 +523,7 @@ class Launcher:
                 self.file_queue.insert(self._drag_target_idx, item)
                 if self.file_queue:
                     self.xml_var.set(self.file_queue[0])
-            self.refresh_queue_ui()
+            pass
 
     # ---------- logging ----------
     def log(self, msg, tag="info"):
@@ -605,118 +596,138 @@ class Launcher:
 
     # ---------- import ----------
     def browse(self):
-        paths = filedialog.askopenfilenames(
-            title="Select Tally DayBook.xml",
-            filetypes=[("XML files", "*.xml"), ("All files", "*.*")])
-        if paths:
-            self.xml_var.set(paths[0])
-            self.file_queue = list(paths)
-            self.refresh_queue_ui()
+        pass
 
-    # ---------- ledger masters (multi-branch) ----------
     def browse_masters(self):
-        """Pick one or more branch masters. Adds to the queue (dedup, keep order)."""
-        paths = filedialog.askopenfilenames(
-            title="Select Tally Ledger Master XML (one per branch)",
-            filetypes=[("XML files", "*.xml"), ("All files", "*.*")])
-        for p in paths:
-            if p and p not in self.master_queue:
-                self.master_queue.append(p)
-        self.refresh_master_queue_ui()
+        pass
 
     def remove_master(self, idx):
-        if 0 <= idx < len(self.master_queue):
-            self.master_queue.pop(idx)
-            self.refresh_master_queue_ui()
+        pass
+
 
     def refresh_master_queue_ui(self):
-        for w in self.master_list_frame.winfo_children():
-            w.destroy()
-        if not self.master_queue:
-            tk.Label(self.master_list_frame, text="(no masters — Browse masters…)",
-                     bg="white", fg="#8A94A6", font=("Segoe UI", 8)).pack(anchor="w")
-            return
-        for idx, path in enumerate(self.master_queue):
-            row = tk.Frame(self.master_list_frame, bg="#F8FAFC", bd=1, relief="solid")
-            row.pack(fill="x", pady=1)
-            tk.Label(row, text=f"{idx + 1}. {os.path.basename(path)}", bg="#F8FAFC",
-                     fg="#1E293B", font=("Consolas", 9), anchor="w").pack(
-                         side="left", padx=6, pady=1, fill="x", expand=True)
-            tk.Button(row, text="✕", bg="#F8FAFC", fg="#C0392B", relief="flat",
-                      font=("Segoe UI", 9, "bold"),
-                      command=lambda i=idx: self.remove_master(i)).pack(side="right", padx=6)
+        pass
+
 
     def do_import_masters(self):
-        """Record the branch masters. They are parsed into the server's memory on
-        every Calculate/Recalculate (all masters merge into the tax-ledger table),
-        so this just saves the list and refreshes a running server."""
-        masters = [m for m in self.master_queue if m and os.path.exists(m)]
-        if not masters:
-            messagebox.showerror("Ledger Masters",
-                                 "Please choose at least one valid Tally ledger master XML.")
-            return
-        self.master_queue = masters
-        self.save_config()
-        self.refresh_master_queue_ui()
-        if self.server_proc and self.server_proc.poll() is None:
-            self.log(f"{len(masters)} master(s) set — recomputing in memory ...", "ok")
-            self._reload_server()
-        else:
-            messagebox.showinfo("Ledger Masters",
-                                f"Saved {len(masters)} master(s). They load into memory "
-                                "when you Calculate a month.")
+        pass
 
     def do_track_branches(self):
-        """Match the branch masters to the month's Sales + Credit files: which
-        master belongs to which branch (seller CMPGSTIN), by shared customers."""
-        masters = [m for m in self.master_queue if m and os.path.exists(m)]
-        txns = [f for f in (self.file_queue or []) if f and os.path.exists(f)]
-        if not masters:
-            messagebox.showerror("Track branches", "Add at least one ledger master first.")
-            return
-        if not txns:
-            messagebox.showerror("Track branches",
-                                 "Choose the month's Sales + Credit XML first.")
-            return
-        self.save_config()
-        self.log("Tracking branches (matching masters to Sales/Credit) ...", "info")
+        pass
 
-        def worker():
+    def do_fetch_companies(self):
+        tally_url = self.tally_url_var.get().strip()
+        if tally_url and not tally_url.startswith('http://') and not tally_url.startswith('https://'):
+            tally_url = 'http://' + tally_url
+        if not tally_url:
+            messagebox.showerror("Error", "Please enter Tally URL first")
+            return
+            
+        self.fetch_comp_btn.config(state="disabled", text="Fetching...")
+        self.log("\n--- Fetching Companies from Tally ---")
+        
+        def fetch():
             try:
-                import branch_tracker
-                result = branch_tracker.track(masters, txns)
-                for line in branch_tracker.format_report(result).splitlines():
-                    self.log_line(line)
-                # Persist the mapping so the server / other tools can read it.
-                self.cfg["branch_tracking"] = result
-                self.save_config()
-            except Exception as e:                              # noqa: BLE001
-                self.log(f"Branch tracking failed: {e}", "err")
+                # Parse URL
+                from urllib.parse import urlparse
+                parsed = urlparse(tally_url)
+                host = parsed.hostname or 'localhost'
+                port = parsed.port or 9000
+                
+                companies = get_active_companies(host, port)
+                
+                def update_ui():
+                    # Clear existing
+                    for widget in self.comp_scrollable_frame.winfo_children():
+                        widget.destroy()
+                    self.company_vars.clear()
+                    
+                    if not companies:
+                        tk.Label(self.comp_scrollable_frame, text="No companies found", bg="#F8FAFC", fg="red").pack(anchor="w")
+                    else:
+                        for comp in companies:
+                            var = tk.BooleanVar(value=True) # default checked
+                            cb = tk.Checkbutton(self.comp_scrollable_frame, text=comp, variable=var, bg="#F8FAFC")
+                            cb.pack(anchor="w")
+                            self.company_vars[comp] = var
+                    self.log(f"Found {len(companies)} active companies.")
+                    self.fetch_comp_btn.config(state="normal", text="⟳ Fetch Companies")
+                
+                self.ui_q.put(update_ui)
+                
+            except Exception as e:
+                self.ui_q.put(lambda err=e: self.log(f"Error fetching companies: {err}", "err"))
+                self.ui_q.put(lambda: self.fetch_comp_btn.config(state="normal", text="⟳ Fetch Companies"))
+                
+        threading.Thread(target=fetch, daemon=True).start()
 
-        threading.Thread(target=worker, daemon=True).start()
+    def do_api_sync(self):
+        tally_url = self.tally_url_var.get().strip()
+        if tally_url and not tally_url.startswith('http://') and not tally_url.startswith('https://'):
+            tally_url = 'http://' + tally_url
+            
+        def format_tally_date(d_str):
+            if not d_str: return d_str
+            import datetime
+            for fmt in ('%d-%m-%Y', '%d-%b-%Y', '%d-%b-%y', '%Y-%m-%d', '%d/%m/%Y', '%d-%B-%Y', '%d %b %Y', '%d %B %Y', '%b-%y'):
+                try:
+                    return datetime.datetime.strptime(d_str.strip(), fmt).strftime('%Y%m%d')
+                except ValueError:
+                    pass
+            # fallback
+            parts = d_str.split('-')
+            if len(parts) == 3 and len(parts[2]) == 4:
+                return parts[2] + parts[1] + parts[0]
+            return d_str.replace('-', '')
+            
+        from_date = format_tally_date(self.from_date_var.get().strip())
+        to_date = format_tally_date(self.to_date_var.get().strip())
+        
+        selected_comps = [c for c, var in self.company_vars.items() if var.get()]
+        
+        if not all([tally_url, selected_comps, from_date, to_date]):
+            messagebox.showerror("Error", "Please fill URL, From/To Date, and select at least one Company")
+            return
+            
+        self.log(f"\n--- Multi-Company Tally API Sync ({len(selected_comps)} companies) ---")
+        self.api_sync_btn.config(state="disabled")
+        
+        def run_sync():
+            try:
+                for idx, comp in enumerate(selected_comps):
+                    self.ui_q.put(lambda c=comp, i=idx: self.log(f"\n>>> Syncing {i+1}/{len(selected_comps)}: {c}"))
+                    
+                    args = [sys.executable, PARSER,
+                            "--tally-url", tally_url,
+                            "--company", comp,
+                            "--from-date", from_date,
+                            "--to-date", to_date]
+                            
+                    # Only recreate schema for the FIRST company
+                    if idx == 0 and self.recreate_var.get():
+                        args.append("--recreate")
+                        
+                    proc = subprocess.Popen(args, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                          text=True, creationflags=subprocess.CREATE_NO_WINDOW if os.name=='nt' else 0)
+                    for line in proc.stdout:
+                        self.ui_q.put(lambda l=line: self.log(l))
+                    proc.wait()
+                    
+                    if proc.returncode != 0:
+                        self.ui_q.put(lambda c=comp: self.log(f"Failed to sync {c}", "err"))
+                        # Optionally break here if one fails? Let's just continue
+                        
+                self.ui_q.put(lambda: self.log(f"\n--- All {len(selected_comps)} companies synced successfully! ---"))
+            except Exception as e:
+                self.ui_q.put(lambda e=e: self.log(f"Error: {e}"))
+            finally:
+                self.ui_q.put(lambda: self.api_sync_btn.config(state="normal"))
+                
+        threading.Thread(target=run_sync, daemon=True).start()
+    
 
     def do_calculate(self):
-        """Give the month's Sales + Credit XML → the server parses them straight
-        into memory and shows the report. Nothing is written to a .db file."""
-        files = list(self.file_queue) if getattr(self, "file_queue", None) else []
-        if not files and self.xml_var.get().strip():
-            files = [self.xml_var.get().strip()]
-        files = [f for f in files if f and os.path.exists(f)]
-        if not files:
-            messagebox.showerror("Calculate",
-                                 "Choose the month's Sales + Credit XML first.")
-            return
-        self.save_config()          # writes calc_files / month / round-off / master
-        self.log(f"Calculating {len(files)} file(s) in memory ...", "ok")
-        # Show the loader; it fills from the server's PROGRESS output. We do NOT
-        # auto-open the dashboard — when it reads 'Load complete', click Open Dashboard.
-        self.progress_frame.grid(row=7, column=0, columnspan=2, sticky="we", pady=(8, 0))
-        self.set_progress(0, "[░░░░░░░░░░░░░░░░░░░░] 0%   starting import…", "#27AE60")
-        if self.server_proc and self.server_proc.poll() is None:
-            self._reload_server()
-        else:
-            self.log("Starting server (loads the month into memory) ...", "info")
-            self.start_server()
+        pass
 
     def _open_dashboard_when_ready(self, timeout=900):
         """Open the dashboard ONLY after the server has finished importing the

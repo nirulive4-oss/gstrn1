@@ -822,6 +822,7 @@ function renderTaxPivotTable(components, totals) {
 /* ---------- trend chart (vanilla canvas, no CDN) ---------- */
 function drawTrend(data){
   const cv=document.getElementById('trendChart');
+  if (!cv) return;
   const ctx=cv.getContext('2d');
   const W=cv.width=cv.clientWidth||900, H=cv.height;
   ctx.clearRect(0,0,W,H);
