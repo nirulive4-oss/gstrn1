@@ -108,7 +108,7 @@ def company_clause(alias="v"):
 
 def voucher_filters(alias="v", sales_only=False):
     """WHERE fragment + params from company / month / branch query args."""
-    where = [f"{alias}.is_cancelled = 0"]
+    where = [f"{alias}.is_cancelled = 0", f"{alias}.txn_type IN ('SALES', 'CREDIT_NOTE')"]
     params = []
     csql, cval = company_clause(alias)
     month = request.args.get("month")
@@ -664,7 +664,10 @@ def _get_register_data(conn, where, params, classification=None, txn_type=None):
 
     # ── 3. Error count per voucher only — descriptions are lazy-loaded ──────
     flag_rows = conn.execute(
-        f"SELECT voucher_id, COUNT(*) AS cnt "
+        f"SELECT voucher_id, "
+        f"       SUM(CASE WHEN severity = 'Error' THEN 1 ELSE 0 END) AS err_cnt, "
+        f"       SUM(CASE WHEN severity = 'Warning' THEN 1 ELSE 0 END) AS warn_cnt, "
+        f"       SUM(CASE WHEN severity = 'Info' THEN 1 ELSE 0 END) AS info_cnt "
         f"FROM validation_flags "
         f"WHERE is_resolved = 0 AND voucher_id IN ({qm}) "
         f"GROUP BY voucher_id",
@@ -680,9 +683,13 @@ def _get_register_data(conn, where, params, classification=None, txn_type=None):
     for t in tax_rows:
         tax_by_vid[t["voucher_id"]][t["tax_type"]] = t["amt"]
 
-    err_count_by_vid = {vid: 0 for vid in vids}
+    err_count_by_vid = {vid: {"Error": 0, "Warning": 0, "Info": 0} for vid in vids}
     for f in flag_rows:
-        err_count_by_vid[f["voucher_id"]] = f["cnt"]
+        err_count_by_vid[f["voucher_id"]] = {
+            "Error": f["err_cnt"] or 0,
+            "Warning": f["warn_cnt"] or 0,
+            "Info": f["info_cnt"] or 0
+        }
 
     # ── Build output rows — ONE ROW PER VOUCHER ───────────────────────────
     register_rows = []
@@ -778,7 +785,9 @@ def _get_register_data(conn, where, params, classification=None, txn_type=None):
                 "igst":             round(vtax["IGST"], 2),
                 "tcs":              0.0,
                 "gst_type":         gst_type,
-                "error_count":      error_count,
+                "error_count":      error_count["Error"],
+                "warning_count":    error_count["Warning"],
+                "info_count":       error_count["Info"],
             })
         else:
             # Voucher has no line items — use tax_entries for taxes.
@@ -806,7 +815,9 @@ def _get_register_data(conn, where, params, classification=None, txn_type=None):
                 "igst":             round(vtax["IGST"], 2),
                 "tcs":              0.0,
                 "gst_type":         gst_type,
-                "error_count":      error_count,
+                "error_count":      error_count["Error"],
+                "warning_count":    error_count["Warning"],
+                "info_count":       error_count["Info"],
             })
 
     return {
@@ -1243,6 +1254,34 @@ def voucher_detail(voucher_id):
     return ok(data)
 
 
+@app.route("/api/vouchers/<int:voucher_id>/re-sync", methods=["POST"])
+def resolve_tally_re_sync(voucher_id):
+    import json
+    # Read tally url from config
+    host = "127.0.0.1"
+    port = "9000"
+    if os.path.exists(CONFIG_FILE):
+        try:
+            with open(CONFIG_FILE, 'r', encoding='utf-8') as f:
+                cfg = json.load(f)
+                url_str = cfg.get("tally_url", "").strip()
+                if url_str:
+                    host_port = url_str.replace("http://", "").replace("https://", "").split(":")
+                    host = host_port[0]
+                    port = host_port[1] if len(host_port) > 1 else "9000"
+        except:
+            pass
+            
+    conn = get_db()
+    from tally_xml_to_db import re_sync_voucher
+    res = re_sync_voucher(conn, host, port, voucher_id)
+    conn.close()
+    if res.get("status") == "success" or res.get("voucher_id"):
+        return ok(res)
+    else:
+        return err(res.get("message", "Sync failed"), 400)
+
+
 @app.route("/api/vouchers/<int:voucher_id>/tax-breakup")
 def voucher_tax_breakup(voucher_id):
     conn = get_db()
@@ -1283,6 +1322,7 @@ def voucher_tax_breakup(voucher_id):
 _TALLY_BUCKETS = [
     (1, "GST Registration Details of the Party are invalid or not specified"),
     (2, "Taxability Type is invalid or not specified"),
+    (12, "Tax Rate is not specified"),
     (3, "HSN/SAC is invalid, mismatched, or not specified"),
     (4, "Duplicate Voucher No./Document No."),
     (5, "Voucher No. is incorrect or not specified"),
@@ -1290,6 +1330,9 @@ _TALLY_BUCKETS = [
     (7, "Applicable Tax Ledger is not selected"),
     (8, "Incorrect Tax Ledger is selected"),
     (9, "Mismatch between Expected Tax Amount and Modified Tax Amount in transaction"),
+    (10, "GST Rate Details are overridden in transaction"),
+    (11, "Party GSTIN/UIN and Company GSTIN/UIN cannot be same"),
+    (13, "Mismatch in GST Registration Details between the GST Registration master and the transaction"),
 ]
 
 # FLAG_TO_BUCKET and BUCKET_TO_FLAGS are imported from tally_xml_to_db
@@ -1407,11 +1450,26 @@ def _compute_buckets(where, params):
         conn.close()
         return members, vouchers, items, tax
         
-    # Fetch all unresolved validation flags for these vouchers
+    # Fetch validation flags matching optional severity and resolved params
+    sev = request.args.get("severity")
+    resolved = request.args.get("resolved")
+    
+    extra_conds = []
+    f_params = []
+    if sev:
+        extra_conds.append("severity = ?")
+        f_params.append(sev)
+    if resolved is not None and resolved != "":
+        extra_conds.append("is_resolved = ?")
+        f_params.append(1 if resolved in ("1", "true", "yes") else 0)
+    else:
+        extra_conds.append("is_resolved = 0")
+        
+    clause = " AND ".join(extra_conds)
     qm = ",".join("?" * len(vids))
     flags_rows = conn.execute(
         f"SELECT voucher_id, flag_code FROM validation_flags "
-        f"WHERE is_resolved = 0 AND voucher_id IN ({qm})", vids).fetchall()
+        f"WHERE {clause} AND voucher_id IN ({qm})", f_params + vids).fetchall()
         
     v_by_id = {v["id"]: v for v in vouchers}
     
@@ -1447,18 +1505,100 @@ def _compute_buckets(where, params):
 def tally_report():
     where, params = voucher_filters()
     members, vouchers, items, tax = _compute_buckets(where, params)
+    
+    # Build per-rate tax lines for Bucket 9 (mismatch) - needed for Tally-style sub-row view
+    conn = get_db()
+    # Fetch per-rate item details for Bucket 9 vouchers (needed for Expected vs Modified breakdown)
+    b9_vids = [v["id"] for v in members.get(9, [])]
+    b9_item_rates = {}  # vid -> list of {rate_label, taxable_amount, expected_tax, recorded_tax, diff}
+    if b9_vids:
+        qm9 = ",".join("?" * len(b9_vids))
+        # Get items grouped by (cgst_rate, sgst_rate, igst_rate)
+        raw_items = conn.execute(
+            f"SELECT voucher_id, cgst_rate, sgst_rate, igst_rate, SUM(ABS(amount)) amt "
+            f"FROM invoice_items WHERE voucher_id IN ({qm9}) "
+            f"AND amount != 0 GROUP BY voucher_id, cgst_rate, sgst_rate, igst_rate",
+            b9_vids).fetchall()
+        # Get actual recorded tax per voucher per type
+        raw_tax = conn.execute(
+            f"SELECT voucher_id, tax_type, SUM(amount) a FROM tax_entries "
+            f"WHERE voucher_id IN ({qm9}) AND tax_type IN ('CGST','SGST','IGST') "
+            f"GROUP BY voucher_id, tax_type", b9_vids).fetchall()
+        rec_tax_by_v = {vid: {"CGST": 0.0, "SGST": 0.0, "IGST": 0.0} for vid in b9_vids}
+        for r in raw_tax:
+            rec_tax_by_v[r["voucher_id"]][r["tax_type"]] += abs(r["a"] or 0)
+        
+        # Group items by voucher
+        items_by_v9 = {vid: [] for vid in b9_vids}
+        for r in raw_items:
+            items_by_v9[r["voucher_id"]].append(r)
+        
+        for vid in b9_vids:
+            rows = []
+            rec = rec_tax_by_v[vid]
+            total_exp_cgst = sum(round((r["amt"] or 0) * (r["cgst_rate"] or 0) / 100.0, 2) for r in items_by_v9[vid])
+            total_exp_sgst = sum(round((r["amt"] or 0) * (r["sgst_rate"] or 0) / 100.0, 2) for r in items_by_v9[vid])
+            total_exp_igst = sum(round((r["amt"] or 0) * (r["igst_rate"] or 0) / 100.0, 2) for r in items_by_v9[vid])
+            total_taxable = sum((r["amt"] or 0) for r in items_by_v9[vid] if ((r["cgst_rate"] or 0) + (r["sgst_rate"] or 0) + (r["igst_rate"] or 0)) > 0)
+            
+            if total_exp_cgst > 0 or rec["CGST"] > 0:
+                rate_pct = 0
+                for r in items_by_v9[vid]:
+                    if (r["cgst_rate"] or 0) > 0:
+                        rate_pct = r["cgst_rate"]
+                        break
+                rows.append({"label": f"CGST @ {rate_pct:.2f} %",
+                              "taxable": round(total_taxable, 2),
+                              "expected": round(total_exp_cgst, 2),
+                              "recorded": round(rec["CGST"], 2),
+                              "diff": round(rec["CGST"] - total_exp_cgst, 2)})
+            if total_exp_sgst > 0 or rec["SGST"] > 0:
+                rate_pct = 0
+                for r in items_by_v9[vid]:
+                    if (r["sgst_rate"] or 0) > 0:
+                        rate_pct = r["sgst_rate"]
+                        break
+                rows.append({"label": f"SGST/UTGST @ {rate_pct:.2f} %",
+                              "taxable": round(total_taxable, 2),
+                              "expected": round(total_exp_sgst, 2),
+                              "recorded": round(rec["SGST"], 2),
+                              "diff": round(rec["SGST"] - total_exp_sgst, 2)})
+            if total_exp_igst > 0 or rec["IGST"] > 0:
+                rate_pct = 0
+                for r in items_by_v9[vid]:
+                    if (r["igst_rate"] or 0) > 0:
+                        rate_pct = r["igst_rate"]
+                        break
+                rows.append({"label": f"IGST @ {rate_pct:.2f} %",
+                              "taxable": round(total_taxable, 2),
+                              "expected": round(total_exp_igst, 2),
+                              "recorded": round(rec["IGST"], 2),
+                              "diff": round(rec["IGST"] - total_exp_igst, 2)})
+            b9_item_rates[vid] = {"rows": rows, "total_taxable": round(total_taxable, 2),
+                                   "total_exp": round(total_exp_cgst + total_exp_sgst + total_exp_igst, 2),
+                                   "total_rec": round(rec["CGST"] + rec["SGST"] + rec["IGST"], 2),
+                                   "total_diff": round((rec["CGST"] + rec["SGST"] + rec["IGST"]) - (total_exp_cgst + total_exp_sgst + total_exp_igst), 2)}
+    conn.close()
+    
     buckets = []
     for n, name in _TALLY_BUCKETS:
         vs = members[n]
         if not vs:                       # only buckets that actually have errors
             continue
+        
+        def _make_voucher(x):
+            d = {"voucher_number": x["voucher_number"],
+                 "voucher_date": x["voucher_date"],
+                 "voucher_type": x["voucher_type"],
+                 "party_name": x["party_name"],
+                 "total_invoice_amount": x["total_invoice_amount"]}
+            if n == 9 and x["id"] in b9_item_rates:
+                d["tax_mismatch"] = b9_item_rates[x["id"]]
+            return d
+        
         buckets.append({
             "no": n, "name": name, "count": len(vs),
-            "vouchers": [{"voucher_number": x["voucher_number"],
-                          "voucher_date": x["voucher_date"],
-                          "party_name": x["party_name"],
-                          "total_invoice_amount": x["total_invoice_amount"]}
-                         for x in vs],
+            "vouchers": [_make_voucher(x) for x in vs],
         })
     distinct = set()
     for n, _ in _TALLY_BUCKETS:

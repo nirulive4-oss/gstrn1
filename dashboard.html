@@ -551,7 +551,7 @@ async function init(){
     sel.innerHTML = c.data.map(x=>`<option value="${esc(x.company_id)}">${esc(x.label)}</option>`).join('');
     state.gstin = c.data[0].company_id;
     await loadBranchesAndPeriods();
-    await reloadAll();
+    await reloadAll(true);
     clearError();
   }catch(e){ showError(e.message); setStatus('Offline'); }
 }
@@ -562,20 +562,35 @@ async function loadBranchesAndPeriods(){
     api('/api/periods?company='+encodeURIComponent(state.gstin))
   ]);
   const sb=document.getElementById('selBranch');
+  const oldBranch = sb.value || state.branch;
   sb.innerHTML = '<option value="">🏢 All Branches — Consolidated</option>' +
     b.data.map(x=>`<option value="${esc(x.branch)}">${esc(formatBranchDisplay(x.branch))} (${x.count})</option>`).join('');
-  state.branch='';
+  if (oldBranch && b.data.some(x => x.branch === oldBranch)) {
+    sb.value = oldBranch;
+    state.branch = oldBranch;
+  } else {
+    sb.value = '';
+    state.branch = '';
+  }
+  
   const sm=document.getElementById('selMonth');
+  const oldMonth = sm.value || state.month;
   sm.innerHTML = p.data.map(x=>`<option value="${esc(x.period)}">${esc(x.label)}</option>`).join('');
-  state.month = p.data.length ? p.data[0].period : '';
+  if (oldMonth && p.data.some(x => x.period === oldMonth)) {
+    sm.value = oldMonth;
+    state.month = oldMonth;
+  } else {
+    state.month = p.data.length ? p.data[0].period : '';
+    sm.value = state.month;
+  }
 }
 
 async function onGstinChange(){
   state.gstin = document.getElementById('selGstin').value;
   await loadBranchesAndPeriods();
-  await reloadAll();
+  await reloadAll(true);
 }
-function onBranchChange(){ state.branch = document.getElementById('selBranch').value; reloadAll(); }
+function onBranchChange(){ state.branch = document.getElementById('selBranch').value; reloadAll(true); }
 
 function qs(extra){
   let p='company='+encodeURIComponent(state.gstin);
@@ -584,10 +599,15 @@ function qs(extra){
   return p + (extra?('&'+extra):'');
 }
 
-async function reloadAll(){
+async function reloadAll(skipLoadDropdowns = false){
   state.gstin=document.getElementById('selGstin').value||state.gstin;
+  
+  if (!skipLoadDropdowns) {
+    await loadBranchesAndPeriods();
+  }
+  
   state.month=document.getElementById('selMonth').value||state.month;
-  state.branch=document.getElementById('selBranch').value;
+  state.branch=document.getElementById('selBranch').value||state.branch;
   
   // Reset Slab Filter
   state.vSlab = '';
@@ -1194,16 +1214,23 @@ function renderRegisterTable(t) {
         v = fmtN(v);
       } else {
         if (c[0] === 'error_count') {
-          const cnt = (v == null ? 0 : v);
-          if (cnt === 0) {
-            inlineStyle += (inlineStyle ? '; ' : '') + 'color:#27AE60;font-weight:600;';
+          const errs = r.error_count || 0;
+          const warns = (r.warning_count || 0) + (r.info_count || 0);
+          if (errs === 0 && warns === 0) {
+            inlineStyle += (inlineStyle ? '; ' : '') + 'color:var(--ok);font-weight:600;';
             v = 'No Errors';
           } else {
-            const countStr = cnt === 1 ? '1 Error' : `${cnt} Errors`;
-            const vid = r.voucher_id;
-            inlineStyle += (inlineStyle ? '; ' : '') + 'color:#C0392B;font-weight:600;text-decoration:underline dotted;cursor:pointer;';
-            cls = ` onclick="loadVoucherErrors(this,${vid})"`;
-            v = countStr;
+            let parts = [];
+            if (errs > 0) {
+              parts.push(`<span style="color:var(--err);font-weight:700;">${errs}E</span>`);
+            }
+            if (warns > 0) {
+              parts.push(`<span style="color:var(--warn);font-weight:700;">${warns}W</span>`);
+            }
+            const primaryColor = errs > 0 ? 'var(--err)' : 'var(--warn)';
+            inlineStyle += (inlineStyle ? '; ' : '') + `color:${primaryColor};font-weight:600;text-decoration:underline dotted;cursor:pointer;`;
+            cls = ` onclick="loadVoucherErrors(this,${r.voucher_id})"`;
+            v = parts.join(' ');
           }
         } else if (c[0] === 'invoice_no' && v) {
           v = `<span style="color:#2563EB;cursor:pointer;text-decoration:underline;font-weight:600;" onclick="openVoucherByNumber('${esc(v)}', this)">${esc(v)}</span>`;
@@ -1297,7 +1324,12 @@ function mapErrorDescription(desc) {
     'F-25': { short: 'Rate source unreliable', severity: 'Warning' },
     'F-10': { short: 'Tax exceeds invoice value', severity: 'Error' },
     'F-22': { short: 'Tax amount mismatch or manual GST override', severity: 'Error' },
-    'F-26': { short: 'Invoice does not balance', severity: 'Error' }
+    'F-26': { short: 'Invoice does not balance', severity: 'Error' },
+    'F-35': { short: 'GST Registration Details invalid (Tally Exception)', severity: 'Error' },
+    'F-36': { short: 'Taxability Type invalid (Tally Exception)', severity: 'Error' },
+    'F-37': { short: 'HSN/SAC invalid, mismatched, or not specified (Tally Exception)', severity: 'Error' },
+    'F-38': { short: 'GST Rate Details overridden (Tally Exception)', severity: 'Error' },
+    'F-39': { short: 'Party and Company GSTIN same (Tally Exception)', severity: 'Error' }
   };
 
   const d = desc.toLowerCase();
@@ -1332,6 +1364,11 @@ function mapErrorDescription(desc) {
   if (d.includes('tax exceeds invoice value')) return registry['F-10'];
   if (d.includes('tax amount mismatch') || d.includes('manual gst override')) return registry['F-22'];
   if (d.includes('does not balance')) return registry['F-26'];
+  if (d.includes('registration details missing') || d.includes('registration details invalid')) return registry['F-35'];
+  if (d.includes('taxability type is invalid') || d.includes('taxability type invalid')) return registry['F-36'];
+  if (d.includes('hsn/sac is invalid') || d.includes('hsn/sac invalid')) return registry['F-37'];
+  if (d.includes('gst rate details are overridden') || d.includes('gst rate details overridden')) return registry['F-38'];
+  if (d.includes('party gstin/uin and company gstin/uin cannot be same') || d.includes('party and company gstin same')) return registry['F-39'];
   
   return { short: 'Uncertain Transaction Detail', severity: 'Error' };
 }
@@ -1354,7 +1391,7 @@ async function loadVoucherErrors(cell, voucherId) {
     const cells = Array.from(row.querySelectorAll('td')).map(td => td.textContent.trim());
 
     // Target fields user wants
-    const targetFields = ["BILLING PARTY", "VOUCHER TYPE", "BRANCH", "INVOICE NO"];
+    const targetFields = ["BILLING PARTY", "VOUCHER TYPE", "BRANCH", "INVOICE NO", "INVOICE DATE"];
     let displayData = {};
     
     // Find the matching indexes
@@ -1387,28 +1424,37 @@ async function loadVoucherErrors(cell, voucherId) {
           <!-- Scrollable Content -->
           <div style="padding:24px; overflow-y:auto; flex-grow:1;">
             
-            <!-- Spacious 2x2 Grid for Specific Details -->
-            <div style="display:grid; grid-template-columns:1fr 1fr; gap:20px 24px; margin-bottom:32px; padding:20px; background:#f8fafd; border-radius:8px; border:1px solid #e1e8f0;">
+            <!-- Spacious Grid for Specific Details -->
+            <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:20px 24px; margin-bottom:32px; padding:20px; background:#f8fafd; border-radius:8px; border:1px solid #e1e8f0;">
               <div>
                 <div style="font-size:11px; color:#666; text-transform:uppercase; margin-bottom:6px; font-weight:600; letter-spacing:0.5px;">Billing Party</div>
                 <div style="color:var(--navy); font-weight:500; font-size:14px;">${esc(displayData["BILLING PARTY"] || '-')}</div>
+              </div>
+              <div>
+                <div style="font-size:11px; color:#666; text-transform:uppercase; margin-bottom:6px; font-weight:600; letter-spacing:0.5px;">Invoice No</div>
+                <div style="color:var(--navy); font-weight:600; font-size:14px;">${esc(displayData["INVOICE NO"] || '-')}</div>
               </div>
               <div>
                 <div style="font-size:11px; color:#666; text-transform:uppercase; margin-bottom:6px; font-weight:600; letter-spacing:0.5px;">Branch</div>
                 <div style="color:var(--navy); font-weight:500; font-size:14px;">${esc(displayData["BRANCH"] || '-')}</div>
               </div>
               <div>
-                <div style="font-size:11px; color:#666; text-transform:uppercase; margin-bottom:6px; font-weight:600; letter-spacing:0.5px;">Voucher Type</div>
-                <div style="color:var(--navy); font-weight:500; font-size:14px;">${esc(displayData["VOUCHER TYPE"] || '-')}</div>
+                <div style="font-size:11px; color:#666; text-transform:uppercase; margin-bottom:6px; font-weight:600; letter-spacing:0.5px;">Invoice Date</div>
+                <div style="color:var(--navy); font-weight:600; font-size:14px;">${esc(displayData["INVOICE DATE"] || '-')}</div>
               </div>
               <div>
-                <div style="font-size:11px; color:#666; text-transform:uppercase; margin-bottom:6px; font-weight:600; letter-spacing:0.5px;">Invoice No</div>
-                <div style="color:var(--navy); font-weight:600; font-size:14px;">${esc(displayData["INVOICE NO"] || '-')}</div>
+                <div style="font-size:11px; color:#666; text-transform:uppercase; margin-bottom:6px; font-weight:600; letter-spacing:0.5px;">Voucher Type</div>
+                <div style="color:var(--navy); font-weight:500; font-size:14px;">${esc(displayData["VOUCHER TYPE"] || '-')}</div>
               </div>
             </div>
             
             <!-- Errors List -->
-            <h4 style="margin:0 0 16px 0; color:var(--err); font-size:15px; border-bottom:2px solid #FDECEB; padding-bottom:8px;">Validation Errors (${errors.length})</h4>
+            <div style="display:flex; justify-content:space-between; align-items:center; margin:0 0 16px 0; border-bottom:2px solid #FDECEB; padding-bottom:8px;">
+              <h4 style="margin:0; color:var(--err); font-size:15px;">Validation Errors (${errors.length})</h4>
+              <button id="btnResolveVoucher" onclick="reSyncVoucher(${voucherId}, this)" class="btn" style="background:#27AE60; color:#fff; font-size:11px; padding:6px 12px; border-radius:4px; font-weight:700; cursor:pointer; border:none; display:inline-flex; align-items:center; gap:6px;">
+                🔄 Re-Sync & Resolve
+              </button>
+            </div>
             <ul style="margin:0; padding-left:12px; font-size:13px; color:#333; line-height:1.6; list-style-type:none;">
     `;
 
@@ -1439,6 +1485,44 @@ async function loadVoucherErrors(cell, voucherId) {
   } catch(e) {
     cell.textContent = origText;
     console.error('loadVoucherErrors:', e);
+  }
+}
+
+async function reSyncVoucher(voucherId, btn) {
+  const origText = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = '⏳ Syncing...';
+  btn.style.opacity = '0.7';
+  
+  try {
+    const res = await fetch(`/api/vouchers/${voucherId}/re-sync`, { method: 'POST' });
+    const data = await res.json();
+    
+    if (data.status === 'ok') {
+      // Close the modal
+      const overlay = document.getElementById('errorModalOverlay');
+      if (overlay) overlay.remove();
+      
+      alert('Voucher re-synced successfully! Validation updated.');
+      
+      // Reload dashboard data dynamically
+      if (typeof reloadAll === 'function') {
+        reloadAll();
+      } else {
+        location.reload();
+      }
+    } else {
+      alert('Sync failed: ' + (data.message || 'Unknown error'));
+      btn.disabled = false;
+      btn.innerHTML = origText;
+      btn.style.opacity = '1';
+    }
+  } catch (e) {
+    console.error('reSyncVoucher error:', e);
+    alert('Error connecting to server.');
+    btn.disabled = false;
+    btn.innerHTML = origText;
+    btn.style.opacity = '1';
   }
 }
 
@@ -1473,8 +1557,13 @@ function exportReturnCSV(){
   const rows = [def.cols.map(c => c[1])];
   recs.forEach(r => rows.push(def.cols.map(c => {
     if (c[0] === 'error_count') {
-      const cnt = r[c[0]] || 0;
-      return cnt === 0 ? 'No Errors' : (cnt === 1 ? '1 Error' : `${cnt} Errors`);
+      const errs = r.error_count || 0;
+      const warns = (r.warning_count || 0) + (r.info_count || 0);
+      if (errs === 0 && warns === 0) return 'No Errors';
+      let parts = [];
+      if (errs > 0) parts.push(`${errs}E`);
+      if (warns > 0) parts.push(`${warns}W`);
+      return parts.join(' ');
     }
     return r[c[0]] == null ? '' : r[c[0]];
   })));
@@ -1521,9 +1610,77 @@ function toggleBucketRow(rowId, idx){
   const b = (window.currentTallyBuckets||[])[idx]; if(!b) return;
   const tr = document.createElement('tr'); tr.className='detail-row';
   const td = document.createElement('td'); td.colSpan=5;
-  let t = '<div class="nested-table-wrap" style="max-height:340px;overflow:auto"><table class="nested-table"><thead><tr><th>Voucher No</th><th>Date</th><th>Party</th><th>Invoice \u20B9</th></tr></thead><tbody>';
-  (b.vouchers||[]).forEach(v=>{ t += `<tr><td>${esc(v.voucher_number||'')}</td><td>${esc(v.voucher_date||'')}</td><td>${esc(v.party_name||'')}</td><td>${fmtM(v.total_invoice_amount)}</td></tr>`; });
-  t += '</tbody></table></div>';
+  
+  let t = '';
+  
+  if (b.no === 9) {
+    // Tally-style: Date | Particulars | Vch Type | Vch No | Taxable Amount | Expected Tax Amount | Modified Tax Amount | Difference
+    t = `<div class="nested-table-wrap" style="max-height:480px;overflow:auto">
+      <table class="nested-table" style="width:100%; border-collapse:collapse; font-size:12px;">
+        <thead>
+          <tr style="background:#1B3A6B; color:#fff;">
+            <th style="padding:7px 10px; text-align:left;">Date</th>
+            <th style="padding:7px 10px; text-align:left;">Particulars</th>
+            <th style="padding:7px 10px; text-align:left;">Vch Type</th>
+            <th style="padding:7px 10px; text-align:left;">Vch No.</th>
+            <th style="padding:7px 10px; text-align:right;">Taxable Amount</th>
+            <th style="padding:7px 10px; text-align:right; color:#90EE90;">Expected Tax Amount</th>
+            <th style="padding:7px 10px; text-align:right; color:#FFD700;">Modified Tax Amount</th>
+            <th style="padding:7px 10px; text-align:right; color:#FF9999;">Difference</th>
+          </tr>
+        </thead>
+        <tbody>`;
+    
+    (b.vouchers||[]).forEach((v, vi) => {
+      const tm = v.tax_mismatch;
+      const rowBg = vi % 2 === 0 ? '#fff' : '#F8F9FA';
+      const totalTaxable = tm ? fmtN(tm.total_taxable) : '—';
+      const totalExp = tm ? fmtN(tm.total_exp) : '—';
+      const totalRec = tm ? fmtN(tm.total_rec) : '—';
+      const totalDiff = tm ? tm.total_diff : 0;
+      const diffColor = totalDiff > 0 ? '#CC0000' : (totalDiff < 0 ? '#006600' : '#666');
+      const diffFmt = tm ? (totalDiff >= 0 ? fmtN(totalDiff) : `(-) ${fmtN(Math.abs(totalDiff))}`) : '—';
+
+      // Main voucher row — highlighted like Tally (yellow background for mismatch)
+      t += `<tr style="background:#FFF8E1; font-weight:600; border-top:2px solid #E0E0E0;">
+        <td style="padding:6px 10px;">${esc(v.voucher_date||'')}</td>
+        <td style="padding:6px 10px;">${esc(v.party_name||'')}</td>
+        <td style="padding:6px 10px;"><span style="background:#E8EEF6;color:#1B3A6B;border:1px solid #CBD5E1;border-radius:4px;padding:2px 6px;font-size:11px;">${esc(v.voucher_type||'')}</span></td>
+        <td style="padding:6px 10px; font-family:monospace;">${esc(v.voucher_number||'')}</td>
+        <td style="padding:6px 10px; text-align:right; font-variant-numeric:tabular-nums;">${totalTaxable}</td>
+        <td style="padding:6px 10px; text-align:right; color:#006400; font-variant-numeric:tabular-nums;">${totalExp}</td>
+        <td style="padding:6px 10px; text-align:right; font-variant-numeric:tabular-nums;">${totalRec}</td>
+        <td style="padding:6px 10px; text-align:right; color:${diffColor}; font-variant-numeric:tabular-nums;">${totalDiff !== 0 ? `(-) ${fmtN(Math.abs(totalDiff))}` : '0.00'}</td>
+      </tr>`;
+      
+      // Sub-rows per tax rate (CGST @ 2.50%, SGST @ 2.50%, etc.)
+      if (tm && tm.rows && tm.rows.length) {
+        tm.rows.forEach(r => {
+          const subDiff = r.diff || 0;
+          const subDiffFmt = subDiff >= 0 ? fmtN(subDiff) : `(-) ${fmtN(Math.abs(subDiff))}`;
+          const subDiffColor = subDiff < 0 ? '#006600' : (subDiff > 0 ? '#CC0000' : '#666');
+          t += `<tr style="background:#FFFDE7; font-size:11px; color:#444;">
+            <td style="padding:3px 10px;"></td>
+            <td style="padding:3px 10px 3px 24px; color:#555;">${esc(r.label)}</td>
+            <td></td><td></td>
+            <td style="padding:3px 10px; text-align:right; font-variant-numeric:tabular-nums;">${fmtN(r.taxable)}</td>
+            <td style="padding:3px 10px; text-align:right; color:#006400; font-variant-numeric:tabular-nums;">${fmtN(r.expected)}</td>
+            <td style="padding:3px 10px; text-align:right; font-variant-numeric:tabular-nums;">${fmtN(r.recorded)}</td>
+            <td style="padding:3px 10px; text-align:right; color:${subDiffColor}; font-variant-numeric:tabular-nums;">${subDiffFmt}</td>
+          </tr>`;
+        });
+      }
+    });
+    
+    t += '</tbody></table></div>';
+    
+  } else {
+    // Standard view for all other buckets
+    t = '<div class="nested-table-wrap" style="max-height:340px;overflow:auto"><table class="nested-table"><thead><tr><th>Voucher No</th><th>Date</th><th>Vch Type</th><th>Party</th><th>Invoice \u20B9</th></tr></thead><tbody>';
+    (b.vouchers||[]).forEach(v=>{ t += `<tr><td><b>${esc(v.voucher_number||'')}</b></td><td>${esc(v.voucher_date||'')}</td><td><span class="badge info" style="font-weight:600; font-size:11px; background:#E8EEF6; color:#1B3A6B; border:1px solid #CBD5E1;">${esc(v.voucher_type||'')}</span></td><td>${esc(v.party_name||'')}</td><td>${fmtM(v.total_invoice_amount)}</td></tr>`; });
+    t += '</tbody></table></div>';
+  }
+  
   td.innerHTML = t; tr.appendChild(td); row.after(tr);
 }
 
@@ -1696,6 +1853,9 @@ function getFlagReasonCard(f) {
   } else if (c === 'F-30') {
     impact = 'Invoices over ₹5L without e-invoice IRN may be deemed invalid under GST Rule 48(4).';
     fix = 'Generate e-invoice (IRN) for this voucher and update Tally.';
+  } else if (c === 'F-40') {
+    impact = 'Tax Rate is not specified on item or ledger, preventing GST computation.';
+    fix = 'Voucher / Stock Item / Ledger → set applicable GST Rate.';
   }
 
   const badgeType = f.severity;
@@ -1736,13 +1896,16 @@ async function loadFlags(page){
 async function _loadFlagsInner(page){
   state.flagPage=page;
   const tableWrap = document.querySelector('#flagsTable').parentElement;
-
   if (state.flagView === 'group') {
     // "Group by Issue" shows OUR Tally-style exception buckets, in priority order.
     tableWrap.innerHTML = '<table id="flagsTable"><thead><tr><th></th><th>#</th><th>Issue (Tally priority order)</th><th>Vouchers</th><th>Export</th></tr></thead><tbody><tr><td colspan="5" class="loading"><span class="spinner"></span></td></tr></tbody></table>';
     document.getElementById('flagsPager').innerHTML = '';
 
-    const _rep = await api('/api/tally-report?'+qs());
+    let extra = '';
+    if(state.flagFilter==='resolved') extra+='resolved=1';
+    else if(state.flagFilter!=='all') extra+='severity='+state.flagFilter+'&resolved=0';
+
+    const _rep = await api('/api/tally-report?'+qs(extra));
     const _buckets = (_rep.data && _rep.data.buckets) ? _rep.data.buckets : [];
     if(!_buckets.length){
       tableWrap.innerHTML = '<table id="flagsTable"><thead><tr><th></th><th>#</th><th>Issue (Tally priority order)</th><th>Vouchers</th><th>Export</th></tr></thead><tbody><tr><td colspan="5" class="empty">\u2713 No exceptions for this month</td></tr></tbody></table>';
@@ -1751,15 +1914,42 @@ async function _loadFlagsInner(page){
     }
     const _comp = encodeURIComponent(state.gstin||''), _mon = encodeURIComponent(state.month||'');
     let h = '<table id="flagsTable"><thead><tr><th></th><th>#</th><th>Issue (Tally priority order)</th><th>Vouchers</th><th>Export</th></tr></thead><tbody>';
-    _buckets.forEach((b, idx) => {
-      const rowId = `tbucket-${idx}`;
-      h += `<tr id="${rowId}">`;
-      h += `<td><button class="expand-btn" onclick="toggleBucketRow('${esc(rowId)}', ${idx})">\u25B6</button></td>`;
-      h += `<td>${b.no}</td>`;
-      h += `<td><b>${esc(b.name)}</b></td>`;
-      h += `<td>${(b.count||0).toLocaleString('en-IN')}</td>`;
-      h += `<td><a class="btn ghost" href="/api/export?company=${_comp}&month=${_mon}&bucket=${b.no}" onclick="event.stopPropagation()" title="Export this list to CSV (like Tally)">\u2B07 CSV</a></td></tr>`;
-    });
+    
+    const sec1_buckets = _buckets.filter(b => [1, 2, 12, 3, 4, 5, 7, 8, 10, 11].includes(b.no));
+    const sec2_buckets = _buckets.filter(b => [6, 9, 13].includes(b.no));
+
+    if (sec1_buckets.length) {
+      h += `<tr class="section-header" style="background:#F1F5F9; font-weight:700; color:#0F172A;">`;
+      h += `<td colspan="5" style="padding:10px 14px; font-size:12px; text-transform:uppercase; letter-spacing:0.5px; border-bottom:2px solid #CBD5E1; color:#334155; background:#E2E8F0;">`;
+      h += `📂 Invalid or Missing Information</td></tr>`;
+      sec1_buckets.forEach((b) => {
+        const idx = _buckets.indexOf(b);
+        const rowId = `tbucket-${idx}`;
+        h += `<tr id="${rowId}">`;
+        h += `<td><button class="expand-btn" onclick="toggleBucketRow('${esc(rowId)}', ${idx})">\u25B6</button></td>`;
+        h += `<td>${b.no}</td>`;
+        h += `<td><b>${esc(b.name)}</b></td>`;
+        h += `<td>${(b.count||0).toLocaleString('en-IN')}</td>`;
+        h += `<td><a class="btn ghost" href="/api/export?company=${_comp}&month=${_mon}&bucket=${b.no}" onclick="event.stopPropagation()" title="Export this list to CSV (like Tally)">\u2B07 CSV</a></td></tr>`;
+      });
+    }
+
+    if (sec2_buckets.length) {
+      h += `<tr class="section-header" style="background:#F1F5F9; font-weight:700; color:#0F172A;">`;
+      h += `<td colspan="5" style="padding:10px 14px; font-size:12px; text-transform:uppercase; letter-spacing:0.5px; border-bottom:2px solid #CBD5E1; color:#334155; background:#E2E8F0;">`;
+      h += `📂 Mismatch in Information Between Masters and Transactions</td></tr>`;
+      sec2_buckets.forEach((b) => {
+        const idx = _buckets.indexOf(b);
+        const rowId = `tbucket-${idx}`;
+        h += `<tr id="${rowId}">`;
+        h += `<td><button class="expand-btn" onclick="toggleBucketRow('${esc(rowId)}', ${idx})">\u25B6</button></td>`;
+        h += `<td>${b.no}</td>`;
+        h += `<td><b>${esc(b.name)}</b></td>`;
+        h += `<td>${(b.count||0).toLocaleString('en-IN')}</td>`;
+        h += `<td><a class="btn ghost" href="/api/export?company=${_comp}&month=${_mon}&bucket=${b.no}" onclick="event.stopPropagation()" title="Export this list to CSV (like Tally)">\u2B07 CSV</a></td></tr>`;
+      });
+    }
+
     const _distinct = (_rep.data && _rep.data.vouchers_with_errors) || 0;
     h += `<tr class="total-row"><td></td><td></td><td>TOTAL — distinct vouchers with any error (counted once)</td><td>${_distinct.toLocaleString('en-IN')}</td><td></td></tr>`;
     h += '</tbody></table>';
@@ -1848,6 +2038,7 @@ async function _loadFlagsInner(page){
           voucher_id: vid,
           voucher_number: f.voucher_number,
           voucher_date: f.voucher_date || '—',
+          voucher_type: f.voucher_type || '—',
           party_name: f.party_name || '(No party)',
           total_invoice_amount: f.total_invoice_amount,
           branch: f.branch || '—',
@@ -1864,7 +2055,7 @@ async function _loadFlagsInner(page){
       return (a.voucher_number || '').localeCompare(b.voucher_number || '');
     });
     
-    let h = '<table id="flagsTable"><thead><tr><th></th><th>Voucher No</th><th>Date</th><th>Party</th><th>Invoice ₹</th><th>Branch</th><th>Flags Summary</th></tr></thead><tbody>';
+    let h = '<table id="flagsTable"><thead><tr><th></th><th>Voucher No</th><th>Date</th><th>Vch Type</th><th>Party</th><th>Invoice ₹</th><th>Branch</th><th>Flags Summary</th></tr></thead><tbody>';
     vList.forEach((v, idx) => {
       const rowId = `fvouch-${idx}`;
       const flagSummary = v.flags.map(f => `${f.flag_code} ${f.severity}`).join(', ');
@@ -1872,6 +2063,7 @@ async function _loadFlagsInner(page){
       h += `<td><button class="expand-btn">▶</button></td>`;
       h += `<td><b>${esc(v.voucher_number)}</b></td>`;
       h += `<td>${esc(v.voucher_date)}</td>`;
+      h += `<td><span class="badge info" style="font-weight:600; font-size:11px; background:#E8EEF6; color:#1B3A6B; border:1px solid #CBD5E1;">${esc(v.voucher_type)}</span></td>`;
       h += `<td>${esc(v.party_name)}</td>`;
       h += `<td>${fmtM(v.total_invoice_amount)}</td>`;
       h += `<td>${esc(formatBranchDisplay(v.branch))}</td>`;

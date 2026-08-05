@@ -82,17 +82,41 @@ def fetch_vouchers(host, port, company, from_date, to_date):
     
     target_vtypes = set(["Sales", "Credit Note"])
     
-    if os.path.exists("temp_masters.xml"):
+    import re
+    safe_company = re.sub(r'[^a-zA-Z0-9_]', '_', company)
+    masters_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), f"temp_masters_{safe_company}.xml")
+    if os.path.exists(masters_path):
         try:
-            with open("temp_masters.xml", "r", encoding="utf-16") as f:
+            with open(masters_path, "r", encoding="utf-16") as f:
                 master_xml = f.read()
             master_xml = re.sub(r'<\?xml[^?]*\?>', '', master_xml, count=1).encode('utf-8', errors='replace')
             root = etree.fromstring(master_xml, etree.XMLParser(recover=True, huge_tree=True))
+            vt_map = {}
+            reserved_map = {}
+            orig_case = {}
             for vt in root.iter("VOUCHERTYPE"):
-                name = vt.get("NAME")
-                parent = vt.findtext("PARENT")
-                if parent in ["Sales", "Credit Note"]:
-                    target_vtypes.add(name)
+                name = vt.get("NAME") or vt.findtext("NAME")
+                parent = vt.findtext("PARENT") or ""
+                reserved = vt.get("RESERVEDNAME") or vt.findtext("RESERVEDNAME") or ""
+                if name:
+                    n_u = name.strip().upper()
+                    orig_case[n_u] = name.strip()
+                    vt_map[n_u] = parent.strip().upper() if parent else reserved.strip().upper()
+                    reserved_map[n_u] = reserved.strip().upper()
+
+            for n_u in vt_map:
+                curr = n_u
+                seen = set()
+                while curr in vt_map and curr not in seen:
+                    seen.add(curr)
+                    p = vt_map[curr]
+                    r = reserved_map.get(curr, "")
+                    if p in ["SALES", "CREDIT NOTE", "SALES(M)", "CREDIT NOTE(M)", "CNOTE"] or r in ["SALES", "CREDIT NOTE", "SALES(M)", "CREDIT NOTE(M)", "CNOTE"]:
+                        target_vtypes.add(orig_case.get(n_u, n_u))
+                        break
+                    if not p:
+                        break
+                    curr = p
             print(f"Discovered {len(target_vtypes)} custom Sales/Credit Note voucher types.")
         except Exception as e:
             print(f"Warning: Failed to parse custom voucher types from masters: {e}")

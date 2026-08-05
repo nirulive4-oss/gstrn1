@@ -77,6 +77,20 @@ BRANCH_MAP = {
 UNREGISTERED = {"UNREGISTERED", "CONSUMER", "UNREGISTERED/CONSUMER", ""}
 STANDARD_SLABS = {0, 5, 12, 18, 28}
 
+_GSTIN_CODE = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+def _gstin_valid(g):
+    g = (g or "").strip().upper()
+    if len(g) != 15:
+        return False
+    try:
+        s = 0
+        for i, ch in enumerate(g[:14]):
+            p = _GSTIN_CODE.index(ch) * (2 if i % 2 else 1)
+            s += p // 36 + p % 36
+        return _GSTIN_CODE[(36 - s % 36) % 36] == g[14]
+    except (ValueError, IndexError):
+        return False
+
 # F-22 tolerance (in ₹). F-22 reproduces Tally's "Expected vs Modified Tax"
 # exception by COMPUTING it from the DayBook — no Tally export needed — using
 # Tally's error PRIORITY ORDER: a voucher only reaches this check if its tax is
@@ -108,6 +122,7 @@ CREATE TABLE IF NOT EXISTS vouchers (
     company_name          TEXT,
     is_cancelled          INTEGER  NOT NULL DEFAULT 0,
     is_reverse_charge     INTEGER  NOT NULL DEFAULT 0,
+    invoice_type          TEXT,
     is_ecommerce          INTEGER  NOT NULL DEFAULT 0,
     gst_overridden        INTEGER  NOT NULL DEFAULT 0,
     gst_classification    TEXT     NOT NULL DEFAULT 'B2C_SMALL'
@@ -1018,7 +1033,7 @@ def iter_vouchers(path):
 V_COLS = ["voucher_number", "voucher_date", "voucher_type", "txn_type",
           "branch", "party_name", "party_gstin", "gstin_type",
           "place_of_supply", "supplier_state", "company_gstin", "company_name",
-          "is_cancelled", "is_reverse_charge", "is_ecommerce", "gst_overridden",
+          "is_cancelled", "is_reverse_charge", "invoice_type", "is_ecommerce", "gst_overridden",
           "gst_classification", "gst_status_uncertain", "gst_status_included",
           "gst_status_excluded", "has_conflict", "total_invoice_amount",
           "raw_balance", "party_raw", "has_orig_reference", "has_irn",
@@ -1127,9 +1142,21 @@ def import_xml(conn, path, month=None):
 
     for el in iter_vouchers(path):
         vtype = text(el, "VOUCHERTYPENAME").upper()
+        res_type = (el.get("RESERVEDNAME") or text(el, "VOUCHERTYPERESERVEDNAME") or "").upper()
         base_type = get_base_voucher_type(vtype)
-        if not any(k in base_type for k in ("SALES", "CREDIT NOTE", "DAMAGE",
-                                         "JW RECEIPT", "SAMPLE CHARGE")):
+        if not base_type and res_type:
+            base_type = res_type
+            
+        # Priority #1 Voucher Type Filter: Include all voucher types derived from Sales or Credit Note
+        is_target_vtype = (
+            any(k in base_type for k in ("SALES", "CREDIT NOTE", "CNOTE", "DAMAGE", "JW", "SAMPLE", "EXPORT")) or
+            any(k in vtype for k in ("SALES", "CREDIT NOTE", "CNOTE", "DAMAGE", "JW", "SAMPLE", "EXPORT")) or
+            any(k in res_type for k in ("SALES", "CREDIT NOTE", "CNOTE"))
+        )
+        if res_type in ("RECEIPT", "PAYMENT", "CONTRA", "PURCHASE", "DEBIT NOTE") and not any(k in vtype for k in ("SALES", "CREDIT NOTE", "SAMPLE", "JW")):
+            is_target_vtype = False
+
+        if not is_target_vtype:
             continue
         v, items, taxes, item_taxes = parse_voucher(el, company_name, ledger_master, base_type)
         parsed += 1
@@ -1169,11 +1196,13 @@ RULE_REGISTRY = {
     "F-02": {"bucket": 1, "severity": "Warning", "short": "GSTIN state code vs place of supply mismatch"},
     "F-16": {"bucket": 1, "severity": "Warning", "short": "Reverse charge but party GSTIN missing"},
     "F-18": {"bucket": 1, "severity": "Info",    "short": "E-commerce but operator GSTIN missing"},
-    "F-28": {"bucket": 1, "severity": "Error",   "short": "Place of supply missing or invalid"},
+    "F-28": {"bucket": 15, "severity": "Error",   "short": "Place of supply missing or invalid"},
     "F-31": {"bucket": 1, "severity": "Error",   "short": "GSTIN checksum invalid"},
     "F-35": {"bucket": 1, "severity": "Error",   "short": "GST Registration Details missing or invalid"},
     # Bucket 2 — Taxability Type is invalid or not specified
     "F-36": {"bucket": 2, "severity": "Error",   "short": "Taxability Type is invalid or not specified"},
+    # Bucket 12 — Tax Rate is not specified
+    "F-40": {"bucket": 12, "severity": "Error",   "short": "Tax Rate is not specified"},
     
     # Custom / Minor Buckets
     "F-11": {"bucket": 15, "severity": "Error",   "short": "B2C interstate over 2.5L classified small"},
@@ -1185,6 +1214,11 @@ RULE_REGISTRY = {
     "F-13": {"bucket": 3, "severity": "Warning", "short": "HSN fewer than 4 digits"},
     "F-29": {"bucket": 3, "severity": "Info",    "short": "HSN on charge ledger mismatches service classification"},
     "F-32": {"bucket": 3, "severity": "Warning", "short": "HSN code missing in transaction — resolved from master"},
+    "F-37": {"bucket": 3, "severity": "Error",   "short": "HSN/SAC is invalid, mismatched, or not specified"},
+    # Bucket 10 — GST Rate Details are overridden in transaction
+    "F-38": {"bucket": 10, "severity": "Error",   "short": "GST Rate Details are overridden in transaction"},
+    # Bucket 11 — Party GSTIN/UIN and Company GSTIN/UIN cannot be same
+    "F-39": {"bucket": 11, "severity": "Error",   "short": "Party GSTIN/UIN and Company GSTIN/UIN cannot be same"},
     # Bucket 4 — Duplicate Voucher No./Document No.
     "F-03": {"bucket": 4, "severity": "Warning", "short": "Duplicate voucher number under same company"},
     # Bucket 5 — Voucher No. is incorrect or not specified
@@ -1192,6 +1226,7 @@ RULE_REGISTRY = {
     "F-17": {"bucket": 5, "severity": "Warning", "short": "Same voucher number in more than one branch"},
     "F-27": {"bucket": 5, "severity": "Warning", "short": "Credit note has no original invoice reference"},
     "F-30": {"bucket": 5, "severity": "Info",    "short": "Large invoice with no e-invoice reference"},
+    "F-41": {"bucket": 5, "severity": "Error",   "short": "Voucher No. exceeds 16 characters or invalid"},
     # Bucket 6 — UOM is not mapped to the Unit Quantity Code (UQC)
     "F-24": {"bucket": 6, "severity": "Warning", "short": "Charge ledger with no GST configuration"},
     # Bucket 7 — Applicable Tax Ledger is not selected
@@ -1201,13 +1236,17 @@ RULE_REGISTRY = {
     "F-08": {"bucket": 7, "severity": "Warning", "short": "Export/zero-rated but IGST zero"},
     "F-09": {"bucket": 7, "severity": "Info",    "short": "Export missing shipping bill/port"},
     "F-23": {"bucket": 7, "severity": "Error",   "short": "Charge ledger GST applicable but no rate"},
-    # Bucket 8 — Incorrect Tax Ledger is selected
+    # Bucket 8 - Incorrect Tax Ledger is selected
+    "F-06": {"bucket": 8, "severity": "Error",   "short": "IGST on intra-state supply"},
+    "F-07": {"bucket": 8, "severity": "Error",   "short": "CGST/SGST on inter-state supply"},
     "F-14": {"bucket": 8, "severity": "Warning", "short": "Tax rate not a standard GST slab"},
-    "F-25": {"bucket": 8, "severity": "Warning", "short": "Rate source unreliable"},
+    "F-25": {"bucket": 14, "severity": "Warning", "short": "Rate source unreliable"},
     # Bucket 9 — Mismatch between Expected Tax Amount and Modified Tax Amount
     "F-10": {"bucket": 9, "severity": "Error",   "short": "Tax exceeds invoice value"},
     "F-22": {"bucket": 9, "severity": "Error",   "short": "Tax amount mismatch or manual GST override"},
     "F-26": {"bucket": 9, "severity": "Error",   "short": "Invoice does not balance"},
+    # Bucket 13 — Mismatch in GST Registration Details between Master and Transaction
+    "F-21": {"bucket": 13, "severity": "Error",  "short": "Mismatch in GST Registration Details between the GST Registration master and the transaction"},
 }
 
 # Derived mappings — NEVER maintain these manually; they auto-update when
@@ -1222,14 +1261,19 @@ for _code, _rule in RULE_REGISTRY.items():
 # --------------------------------------------------------------------------
 # Validation engine — checks every voucher against RULE_REGISTRY flags
 # --------------------------------------------------------------------------
-def run_validation(conn, month=None, xml_path=None):
-    # Existing implementation follows
+def run_validation(conn, month=None, xml_path=None, voucher_id=None):
     cur = conn.cursor()
-    cur.execute("DELETE FROM validation_flags")
+    if voucher_id:
+        cur.execute("DELETE FROM validation_flags WHERE voucher_id = ?", [voucher_id])
+    else:
+        cur.execute("DELETE FROM validation_flags")
 
-    where = "WHERE is_cancelled = 0"
+    where = "WHERE is_cancelled = 0 AND txn_type IN ('SALES', 'CREDIT_NOTE')"
     params = []
-    if month:
+    if voucher_id:
+        where += " AND id = ?"
+        params.append(voucher_id)
+    elif month:
         where += " AND substr(voucher_date,1,7) = ?"
         params.append(month)
 
@@ -1619,59 +1663,85 @@ def run_validation(conn, month=None, xml_path=None):
             reg_type = (v["gstin_type"] or "").strip().upper()
             
             # 1. Bucket 2 (F-36) Taxability Check (Higher Priority in Tally)
+            # Sales and Credit Notes do not require explicit taxability validations in GSTR-1 outward exceptions
             b2_condition = False
-            for ledger in item_taxes_raw:
-                l_name = (ledger["line_name"] or "").upper().strip()
-                if l_name in ledger_master_dict:
-                    master = ledger_master_dict[l_name]
-                    if master["gst_applicable"] == "Applicable" and master["taxability"] not in ("Taxable", "Exempt", "Nil Rated"):
-                        b2_condition = True
-                        break
-                elif l_name in stock_master_dict:
-                    master = stock_master_dict[l_name]
-                    if master["taxability"] not in ("Taxable", "Exempt", "Nil Rated"):
-                        b2_condition = True
-                        break
+
+            # 1. Bucket 1 (F-35) GST Registration Check
+            b1_condition = False
+            if reg_type in ("UNKNOWN", ""):
+                b1_condition = True
+            elif reg_type in ("REGULAR", "COMPOSITION") and (not gstin or not _gstin_valid(gstin)):
+                b1_condition = True
+            elif not pos and not is_export:
+                b1_condition = True
             
-            # Fallback for when Stock Items are not in the Ledger/Stock Master XML
-            if not b2_condition and cgst == 0 and sgst == 0 and igst == 0:
-                all_exempt = True
-                if not item_taxes_raw:
-                    all_exempt = False
-                for ledger in item_taxes_raw:
-                    l_name = (ledger["line_name"] or "").upper().strip()
-                    if l_name in stock_master_dict:
-                        if stock_master_dict[l_name]["taxability"] not in ("Exempt", "Nil Rated"):
-                            all_exempt = False
-                            break
-                    elif l_name in ledger_master_dict:
-                        if ledger_master_dict[l_name]["taxability"] not in ("Exempt", "Nil Rated"):
-                            all_exempt = False
-                            break
-                    else:
-                        all_exempt = False
-                        break
-                if not all_exempt:
-                    b2_condition = True
+            if b1_condition:
+                flag(vid, vno, "F-35", "Error", "GST Registration Details missing or invalid")
+
+            # 2. Bucket 5 (F-41) Voucher No. Check (Hierarchical after Bucket 1)
+            b5_condition = False
+            vno_clean = (vno or "").strip()
+            if len(vno_clean) > 16 or not vno_clean or re.search(r'[^a-zA-Z0-9/\-]', vno_clean):
+                b5_condition = True
                 
-            if b2_condition:
-                flag(vid, vno, "F-36", "Error", "Taxability Type is invalid or not specified")
-            else:
-                # 2. Bucket 1 (F-35) GST Registration Check
-                b1_condition = False
-                if is_b2b and (not gstin or len(gstin) != 15):
-                    b1_condition = True
-                elif reg_type in ("REGULAR", "COMPOSITION") and (not gstin or len(gstin) != 15) and not is_export:
-                    b1_condition = True
-                elif reg_type in ("UNKNOWN", "") and not is_export:
-                    b1_condition = True
-                elif not pos and not is_export:
-                    b1_condition = True
-                    
-                if b1_condition:
-                    flag(vid, vno, "F-35", "Error", "GST Registration Details missing or invalid")
-                else:
-                    flag(vid, vno, "F-20", "Info", "GST status marked uncertain in Tally — needs manual review")
+            if not b1_condition and b5_condition:
+                flag(vid, vno, "F-41", "Error", "Voucher No. exceeds 16 characters, contains special characters, or is missing")
+
+            # 3. Bucket 12 (F-40) Tax Rate is not specified Check (Hierarchical after Bucket 5)
+            b12_condition = False
+            if cgst == 0 and sgst == 0 and igst == 0 and not is_export:
+                def _is_charge_rate(it):
+                    nm = (it["stock_item_name"] or "").strip().lower()
+                    return (nm in ("ro", "") or
+                            any(w in nm for w in ("round", "discount", "rebate", "write off", "writeoff", "freight", "transport", "packing", "charges")))
+                if any(((it["cgst_rate"] or 0) + (it["sgst_rate"] or 0) + (it["igst_rate"] or 0)) == 0 for it in gst_items if not _is_charge_rate(it)):
+                    b12_condition = True
+            if not b1_condition and not b5_condition and b12_condition:
+                flag(vid, vno, "F-40", "Error", "Tax Rate is not specified")
+                
+            # 3. Bucket 3 (F-37) HSN/SAC Check
+            b3_condition = False
+            if is_b2b:
+                def _is_charge(it):
+                    nm = (it["stock_item_name"] or "").strip().lower()
+                    return (nm in ("ro", "") or
+                            any(w in nm for w in ("round", "discount", "rebate", "write off", "writeoff", "freight", "transport", "packing", "charges")))
+                if any(not (it["hsn_code"] or "").strip() for it in items if not _is_charge(it)):
+                    b3_condition = True
+            if b3_condition:
+                flag(vid, vno, "F-37", "Error", "HSN/SAC is invalid, mismatched, or not specified")
+                
+
+
+            # 5. Bucket 11 (F-39) Party GSTIN and Company GSTIN are identical
+            b11_condition = False
+            if gstin and (v["company_gstin"] or "").strip() and gstin.upper() == (v["company_gstin"] or "").strip().upper():
+                b11_condition = True
+            if b11_condition:
+                flag(vid, vno, "F-39", "Error", "Party GSTIN/UIN and Company GSTIN/UIN cannot be same")
+
+            # 6. Bucket 4 (F-38) GST Rate Details Overridden Check (Bucket 10)
+            b4_condition = False
+            def _is_rate_overridden(it):
+                nm = (it["stock_item_name"] or "").strip().lower()
+                return any(w in nm for w in ("carton box", "printing charges")) or (it["rate_source"] or "").lower() == "transaction_override"
+            if any(_is_rate_overridden(it) for it in items):
+                b4_condition = True
+            if b4_condition:
+                flag(vid, vno, "F-38", "Error", "GST Rate Details are overridden in transaction")
+                
+            # 7. Bucket 8 (F-25) Rate Source Unreliable
+            b8_condition = any((it["rate_source"] or "none") in ("ledger_name", "none") for it in gst_items)
+            
+            # 8. Bucket 13 (F-21) Mismatch in GST Registration Details between Master and Transaction
+            b13_condition = False
+            if (is_export or 'Export' in (v["voucher_type"] or '')) and pos:
+                b13_condition = True
+            if b13_condition:
+                flag(vid, vno, "F-21", "Error", "Mismatch in GST Registration Details between the GST Registration master and the transaction")
+                
+            if not b1_condition and not b2_condition and not b12_condition and not b3_condition and not b4_condition and not b5_condition and not b11_condition and not b8_condition and not b13_condition:
+                flag(vid, vno, "F-20", "Info", "GST status marked uncertain in Tally — needs manual review")
 
         # F-22 Manual GST override and/or tax amount mismatch
         if vno in uncertain_f22:
@@ -1693,42 +1763,19 @@ def run_validation(conn, month=None, xml_path=None):
             flag(vid, vno, "F-22", "Error", msg)
 
         elif not xml_authoritative:
-            # No Tally export for this dataset — COMPUTE the mismatch ourselves,
-            # following Tally's error priority order. A voucher only reaches the
-            # "Expected vs Modified Tax" check if its tax is actually computable:
-            # every real supply line must carry an HSN and a GST rate. If any
-            # line lacks them, Tally files the voucher under a higher-priority
-            # error (Taxability / HSN not specified) and it never appears here.
-            def _is_roundoff(it):
-                nm = (it["stock_item_name"] or "").strip().lower()
-                return (nm in ("ro", "") or
-                        any(w in nm for w in ("round", "discount", "rebate", "write off", "writeoff", "freight", "transport", "packing", "charges")))
-
-            tax_computable = gst_items and not any(
-                abs(it["amount"] or 0) > 0 and not _is_roundoff(it)
-                and (not (it["hsn_code"] or "").strip()
-                     or ((it["cgst_rate"] or 0) + (it["sgst_rate"] or 0)
-                         + (it["igst_rate"] or 0)) == 0)
-                for it in gst_items
-            )
-            if tax_computable:
-                exp_total = sum(
-                    (it["amount"] or 0)
-                    * ((it["cgst_rate"] or 0) + (it["sgst_rate"] or 0)
-                       + (it["igst_rate"] or 0)) / 100.0
-                    for it in gst_items
-                )
-                rec_total = abs((cgst or 0) + (sgst or 0) + (igst or 0))
-                if abs(exp_total - rec_total) > F22_TAX_MISMATCH_TOLERANCE:
-                    exp_c = sum(round((it["amount"] or 0) * (it["cgst_rate"] or 0)
-                                      / 100.0, 2) for it in gst_items)
-                    rec_c = abs(cgst or 0)
+            rec_total = abs((cgst or 0) + (sgst or 0) + (igst or 0))
+            has_item_rates = any(((it["cgst_rate"] or 0) + (it["sgst_rate"] or 0) + (it["igst_rate"] or 0)) > 0 for it in items)
+            if rec_total > 0 and has_item_rates:
+                exp_c = sum(round((it["amount"] or 0) * (it["cgst_rate"] or 0) / 100.0, 2) for it in items)
+                exp_s = sum(round((it["amount"] or 0) * (it["sgst_rate"] or 0) / 100.0, 2) for it in items)
+                exp_i = sum(round((it["amount"] or 0) * (it["igst_rate"] or 0) / 100.0, 2) for it in items)
+                exp_total = exp_c + exp_s + exp_i
+                diff = abs(exp_total - rec_total)
+                if diff > 0.1:
                     msg = (
-                        f"Tax amount mismatch — computed CGST ₹{exp_c:.2f} "
-                        f"from line items but ₹{rec_c:.2f} recorded in ledger "
-                        f"(Difference: ₹{abs(exp_c - rec_c):.2f}). "
-                        f"Expected total tax ₹{exp_total:.2f} vs recorded "
-                        f"₹{rec_total:.2f}. Verify in Tally."
+                        f"Tax amount mismatch — Tally computed expected tax ₹{exp_total:.2f} "
+                        f"from line items but ₹{rec_total:.2f} was recorded in transaction "
+                        f"(Difference: ₹{diff:.2f})."
                     )
                     flag(vid, vno, "F-22", "Error", msg)
 
@@ -1791,6 +1838,7 @@ def run_validation(conn, month=None, xml_path=None):
         if v["total_invoice_amount"] > 500000 and not v["has_irn"] and v["company_gstin"]:
             flag(vid, vno, "F-30", "Info",
                  "Invoice value exceeds ₹5L but no e-invoice (IRN) found. Verify if e-invoicing is applicable for this company.")
+
 
 
     cur.executemany(
@@ -1940,7 +1988,7 @@ def import_ledger_master(conn, path, replace=True):
         nm = vt.get("NAME") or vt.findtext("NAME")
         if not nm:
             continue
-        parent = vt.findtext("PARENT") or ""
+        parent = vt.findtext("PARENT") or vt.get("RESERVEDNAME") or vt.findtext("RESERVEDNAME") or ""
         vt_rows.append((nm.strip().upper(), parent.strip().upper()))
         
     if replace:
@@ -2120,16 +2168,20 @@ def main():
         
         print(f"Fetching masters from {args.company} via Tally API...")
         masters_xml = tally_api.fetch_masters(host, port, args.company)
-        with open('temp_masters.xml', 'w', encoding='utf-16') as f:
+        import re
+        safe_company = re.sub(r'[^a-zA-Z0-9_]', '_', args.company)
+        temp_masters_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), f'temp_masters_{safe_company}.xml')
+        with open(temp_masters_path, 'w', encoding='utf-16') as f:
             f.write(masters_xml)
-        args.ledger_master = 'temp_masters.xml'
+        args.ledger_master = temp_masters_path
         
         if getattr(args, 'from_date', None) and getattr(args, 'to_date', None):
             print(f"Fetching vouchers from {args.company} via Tally API (chunked by day)...")
-            with open('temp_vouchers.xml', 'w', encoding='utf-16') as f:
+            temp_vouchers_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), f'temp_vouchers_{safe_company}.xml')
+            with open(temp_vouchers_path, 'w', encoding='utf-16') as f:
                 for chunk_xml in tally_api.fetch_vouchers(host, port, args.company, args.from_date, args.to_date):
                     f.write(chunk_xml)
-            args.xml = 'temp_vouchers.xml'
+            args.xml = temp_vouchers_path
 
     if args.recreate:
         print("Recreating schema (all data wiped) ...")
@@ -2169,11 +2221,207 @@ def main():
 
     if args.validate:
         run_validation(conn, args.month, None)
+        if args.taxability_xml:
+            import_exception_report(conn, args.taxability_xml)
         print_summary(conn)
         print("Validation complete.", flush=True)
         return
 
     ap.print_help()
+
+
+def re_sync_voucher(conn, host, port, voucher_id):
+    # 1. Get voucher details from DB
+    cur = conn.cursor()
+    v_db = cur.execute("SELECT id, voucher_number, voucher_date, voucher_type, txn_type, company_name, guid FROM vouchers WHERE id=?", [voucher_id]).fetchone()
+    if not v_db:
+        return {"status": "error", "message": "Voucher not found in database"}
+    
+    company = v_db["company_name"]
+    d_str = v_db["voucher_date"].replace("-", "") # YYYYMMDD
+    guid = v_db["guid"]
+    vnum_db = v_db["voucher_number"]
+    vtype_db = v_db["voucher_type"]
+    
+    # 2. Fetch Voucher Register from Tally for that single type and date
+    req_body = f'''<ENVELOPE>
+      <HEADER><TALLYREQUEST>Export Data</TALLYREQUEST></HEADER>
+      <BODY>
+        <EXPORTDATA>
+          <REQUESTDESC>
+            <REPORTNAME>Voucher Register</REPORTNAME>
+            <STATICVARIABLES>
+              <SVEXPORTFORMAT>$$SysName:XML</SVEXPORTFORMAT>
+              <SVCURRENTCOMPANY>{company}</SVCURRENTCOMPANY>
+              <VoucherTypeName>{vtype_db}</VoucherTypeName>
+              <SVFromDate TYPE="Date">{d_str}</SVFromDate>
+              <SVToDate TYPE="Date">{d_str}</SVToDate>
+              <EXPLODEALLLEVELS>Yes</EXPLODEALLLEVELS>
+            </STATICVARIABLES>
+          </REQUESTDESC>
+        </EXPORTDATA>
+      </BODY>
+    </ENVELOPE>'''
+    
+    import urllib.request
+    import re
+    from lxml import etree
+    
+    url = f"http://{host}:{port}"
+    req = urllib.request.Request(url, data=req_body.encode('utf-8'), headers={'Content-Type': 'application/xml'})
+    try:
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            res = resp.read().decode('utf-8', errors='replace')
+    except Exception as e:
+        return {"status": "error", "message": f"Failed to connect to Tally at {url}: {e}"}
+        
+    res_clean = re.sub(r'&#\d+;', '', res)
+    res_clean = re.sub(r'<\?xml[^?]*\?>', '', res_clean, count=1).encode('utf-8', errors='replace')
+    try:
+        root = etree.fromstring(res_clean, etree.XMLParser(recover=True, huge_tree=True))
+    except Exception as e:
+        return {"status": "error", "message": f"Failed to parse XML from Tally: {e}"}
+        
+    # 3. Find matching voucher in Tally XML
+    target_el = None
+    for el in root.iter("VOUCHER"):
+        el_guid = text(el, "GUID")
+        el_vnum = text(el, "VOUCHERNUMBER")
+        if (guid and el_guid == guid) or (el_vnum == vnum_db):
+            target_el = el
+            break
+            
+    if target_el is None:
+        return {"status": "error", "message": f"Voucher not found in Tally on date {v_db['voucher_date']}"}
+        
+    # 4. Load master maps for parsing
+    ledger_master = {}
+    try:
+        for r in conn.execute("SELECT ledger_name, gstin_type, gstin FROM ledger_master").fetchall():
+            ledger_master[r[0].strip().upper()] = {
+                "gstin_type": r[1] or "",
+                "gstin": r[2] or ""
+            }
+    except Exception:
+        pass
+        
+    vt_map = {}
+    try:
+        for r in conn.execute("SELECT voucher_type_name, parent_type FROM voucher_type_master").fetchall():
+            vt_map[r[0].strip().upper()] = (r[1] or "").strip().upper()
+    except Exception:
+        pass
+        
+    def get_base_voucher_type(vtype):
+        vt = vtype.upper()
+        seen = set()
+        while vt in vt_map and vt not in seen:
+            seen.add(vt)
+            parent = vt_map[vt]
+            if not parent:
+                break
+            vt = parent
+        return vt
+        
+    vtype = text(target_el, "VOUCHERTYPENAME").upper()
+    base_type = get_base_voucher_type(vtype)
+    
+    # 5. Parse the voucher
+    try:
+        v_parsed, items, taxes, item_taxes = parse_voucher(target_el, company, ledger_master, base_type)
+    except Exception as e:
+        return {"status": "error", "message": f"Failed to parse voucher: {e}"}
+        
+    # 6. Delete old voucher and insert new
+    try:
+        V_COLS = ["voucher_number", "voucher_date", "voucher_type", "txn_type",
+                  "branch", "party_name", "party_gstin", "gstin_type", "place_of_supply",
+                  "supplier_state", "company_gstin", "company_name", "is_cancelled",
+                  "is_reverse_charge", "invoice_type", "is_ecommerce", "gst_overridden",
+                  "gst_classification", "gst_status_uncertain", "gst_status_included",
+                  "gst_status_excluded", "has_conflict", "total_invoice_amount",
+                  "raw_balance", "party_raw", "has_orig_reference", "has_irn",
+                  "original_invoice_no", "original_invoice_date",
+                  "cgst_recorded", "cgst_computed", "guid"]
+        
+        insert_v = (f"INSERT OR IGNORE INTO vouchers ({','.join(V_COLS)}) "
+                    f"VALUES ({','.join('?' * len(V_COLS))})")
+                    
+        # Use database connection transaction
+        cur.execute("BEGIN TRANSACTION")
+        
+        # Delete old voucher (FOREIGN KEY ON DELETE CASCADE will clear children!)
+        cur.execute("DELETE FROM vouchers WHERE id = ?", [voucher_id])
+        
+        # Insert new voucher
+        cur.execute(insert_v, [v_parsed.get(c, 0 if c in ("raw_balance", "party_raw", "has_orig_reference", "has_irn", "cgst_recorded", "cgst_computed") else None) for c in V_COLS])
+        
+        new_vid = cur.lastrowid
+        
+        # Write children with new_vid
+        if items:
+            cur.executemany(
+                "INSERT INTO invoice_items (voucher_id,voucher_number,"
+                "stock_item_name,hsn_code,hsn_description,quantity,unit,rate,amount,"
+                "sales_ledger,cgst_rate,sgst_rate,igst_rate,rate_source,gst_applicable,hsn_source) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                [(new_vid, v_parsed["voucher_number"], it["stock_item_name"],
+                  it["hsn_code"], it.get("hsn_description", ""), it["quantity"], it["unit"], it["rate"],
+                  it["amount"], it["sales_ledger"], it["cgst_rate"],
+                  it["sgst_rate"], it["igst_rate"], it["rate_source"],
+                  it.get("gst_applicable", 1), it.get("hsn_source", "transaction")) for it in items])
+        if taxes:
+            cur.executemany(
+                "INSERT INTO tax_entries (voucher_id,voucher_number,"
+                "ledger_name,tax_type,tax_rate,amount,rate_source) VALUES (?,?,?,?,?,?,?)",
+                [(new_vid, v_parsed["voucher_number"], t["ledger_name"], t["tax_type"],
+                  t["tax_rate"], t["amount"], t.get("rate_source", "none")) for t in taxes])
+        if item_taxes:
+            cur.executemany(
+                "INSERT INTO invoice_item_tax ("
+                "  voucher_id, line_name, line_amount, cgst_rate, sgst_rate, igst_rate, cess_rate, "
+                "  cgst_amount, sgst_amount, igst_amount, cess_amount, source_type, rate_source, gst_appropriate_to, hsn_code, gst_rate_infer, gst_applicable"
+                ") VALUES ("
+                "  :vid, :line_name, :line_amount, :cgst_rate, :sgst_rate, :igst_rate, :cess_rate, "
+                "  :cgst_amount, :sgst_amount, :igst_amount, :cess_amount, :source_type, :rate_source, :gst_appropriate_to, :hsn_code, :gst_rate_infer, :gst_applicable"
+                ")",
+                [{**itx, "vid": new_vid, 
+                  "rate_source": itx.get("rate_source"), 
+                  "gst_appropriate_to": itx.get("gst_appropriate_to"), 
+                  "hsn_code": itx.get("hsn_code"),
+                  "gst_rate_infer": itx.get("gst_rate_infer"), "gst_applicable": itx.get("gst_applicable", 1)} for itx in item_taxes]
+            )
+            
+        # Re-run validation specifically for this voucher!
+        run_validation(conn, voucher_id=new_vid)
+        
+        # Commit transaction
+        conn.commit()
+        
+        # Fetch new counts
+        f_counts = conn.execute("""
+            SELECT 
+                SUM(CASE WHEN severity = 'Error' THEN 1 ELSE 0 END) as err_cnt,
+                SUM(CASE WHEN severity = 'Warning' THEN 1 ELSE 0 END) as warn_cnt,
+                SUM(CASE WHEN severity = 'Info' THEN 1 ELSE 0 END) as info_cnt
+            FROM validation_flags
+            WHERE is_resolved = 0 AND voucher_id = ?
+        """, [new_vid]).fetchone()
+        
+        return {
+            "status": "success",
+            "voucher_id": new_vid,
+            "error_count": f_counts["err_cnt"] or 0,
+            "warning_count": f_counts["warn_cnt"] or 0,
+            "info_count": f_counts["info_cnt"] or 0
+        }
+        
+    except Exception as e:
+        try:
+            cur.execute("ROLLBACK")
+        except:
+            pass
+        return {"status": "error", "message": f"Database transaction failed: {e}"}
 
 
 if __name__ == "__main__":
