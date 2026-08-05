@@ -1,0 +1,375 @@
+
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:var(--font-sans);background:#F0F4F8;min-height:100vh}
+.top-bar{background:#1B3A6B;padding:10px 20px;display:flex;align-items:center;justify-content:space-between}
+.logo{display:flex;align-items:center;gap:8px}
+.logo-badge{background:#D4A017;color:#1B3A6B;font-size:10px;font-weight:700;padding:2px 7px;border-radius:3px;letter-spacing:0.5px}
+.logo-text{color:#fff;font-size:14px;font-weight:500}
+.logo-sub{color:#8AA4CC;font-size:12px;margin-left:4px}
+.top-right{display:flex;align-items:center;gap:10px}
+.status-dot{width:8px;height:8px;border-radius:50%;background:#27AE60;display:inline-block}
+.status-text{color:#8AA4CC;font-size:12px}
+.network-badge{background:#0F2748;color:#8AA4CC;font-size:11px;padding:4px 10px;border-radius:4px;border:0.5px solid #2A4E8C}
+.copy-btn{background:#D4A017;color:#1B3A6B;font-size:11px;font-weight:700;padding:4px 10px;border-radius:4px;border:none;cursor:pointer}
+
+.layout{display:grid;grid-template-columns:1fr 1fr;gap:0;height:calc(100vh - 44px);overflow:hidden}
+
+.left-panel{background:#fff;border-right:1px solid #E0E8F0;display:flex;flex-direction:column;overflow:hidden}
+.right-panel{background:#0D1B2E;display:flex;flex-direction:column;overflow:hidden}
+
+.panel-header{padding:12px 16px;border-bottom:1px solid #E0E8F0;display:flex;align-items:center;gap:8px}
+.panel-header-dark{padding:12px 16px;border-bottom:1px solid #1A2E45;display:flex;align-items:center;gap:8px}
+.panel-title{font-size:12px;font-weight:500;color:#1B3A6B;text-transform:uppercase;letter-spacing:0.5px}
+.panel-title-dark{font-size:12px;font-weight:500;color:#8AA4CC;text-transform:uppercase;letter-spacing:0.5px}
+.step-badge{background:#1B3A6B;color:#fff;font-size:10px;font-weight:700;width:18px;height:18px;border-radius:50%;display:flex;align-items:center;justify-content:center}
+.step-badge-gold{background:#D4A017;color:#1B3A6B;font-size:10px;font-weight:700;width:18px;height:18px;border-radius:50%;display:flex;align-items:center;justify-content:center}
+
+.config-body{padding:16px;flex:1;overflow-y:auto}
+.form-group{margin-bottom:14px}
+.form-label{font-size:11px;font-weight:500;color:#666;text-transform:uppercase;letter-spacing:0.4px;margin-bottom:5px;display:block}
+.form-input{width:100%;padding:7px 10px;border:0.5px solid #C8D6E5;border-radius:4px;font-size:13px;color:#1B3A6B;background:#F7FAFF;outline:none}
+.form-input:focus{border-color:#1B3A6B}
+.form-select{width:100%;padding:7px 10px;border:0.5px solid #C8D6E5;border-radius:4px;font-size:13px;color:#1B3A6B;background:#F7FAFF;outline:none;cursor:pointer;appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%231B3A6B' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 10px center}
+
+.companies-box{border:0.5px solid #C8D6E5;border-radius:4px;background:#F7FAFF;padding:6px}
+.company-item{display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:3px;cursor:pointer}
+.company-item:hover{background:#EBF1F9}
+.company-cb{width:14px;height:14px;accent-color:#1B3A6B}
+.company-name{font-size:12px;color:#1B3A6B}
+
+.date-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+
+.roundoff-row{display:flex;align-items:center;gap:10px}
+.roundoff-row input{width:70px;padding:6px 10px;border:0.5px solid #C8D6E5;border-radius:4px;font-size:13px;color:#1B3A6B;background:#F7FAFF;outline:none;text-align:center}
+
+.checkbox-row{display:flex;align-items:center;gap:8px;padding:8px 10px;background:#FFF8E7;border:0.5px solid #E8C84A;border-radius:4px}
+.checkbox-row input{accent-color:#D4A017;width:14px;height:14px}
+.checkbox-row label{font-size:12px;color:#8A6200;font-weight:500;cursor:pointer}
+
+.action-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
+.btn-gold{background:#D4A017;color:#1B3A6B;border:none;padding:10px 16px;border-radius:4px;font-size:13px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px;transition:background 0.15s}
+.btn-gold:hover{background:#B8900F}
+.btn-outline{background:#fff;color:#1B3A6B;border:0.5px solid #1B3A6B;padding:10px 16px;border-radius:4px;font-size:13px;font-weight:500;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px}
+.btn-outline:hover{background:#F0F4FA}
+
+.progress-section{padding:12px 16px;border-top:1px solid #E0E8F0;background:#F7FAFF}
+.progress-label{display:flex;justify-content:space-between;margin-bottom:5px}
+.progress-label span{font-size:11px;color:#666}
+.progress-label .pct{color:#1B3A6B;font-weight:500}
+.progress-bar-bg{background:#D8E4F0;border-radius:20px;height:6px;overflow:hidden}
+.progress-bar-fill{height:100%;background:linear-gradient(90deg,#1B3A6B,#D4A017);border-radius:20px;width:0%;transition:width 0.4s ease}
+.progress-status{font-size:11px;color:#888;margin-top:4px}
+
+.log-body{flex:1;overflow-y:auto;padding:10px 12px;font-family:var(--font-mono,monospace);font-size:11px;line-height:1.7}
+.log-entry{color:#4A9ECC;margin-bottom:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.log-entry.success{color:#27AE60}
+.log-entry.warn{color:#D4A017}
+.log-entry.error{color:#E74C3C}
+.log-entry.info{color:#8AA4CC}
+.log-footer{padding:8px 12px;border-top:1px solid #1A2E45;display:flex;justify-content:space-between;align-items:center}
+.log-footer span{font-size:11px;color:#4A7399}
+.clear-btn{background:none;border:0.5px solid #2A4E8C;color:#8AA4CC;font-size:11px;padding:3px 8px;border-radius:3px;cursor:pointer}
+.clear-btn:hover{background:#1A2E45}
+
+.divider{height:0.5px;background:#E0E8F0;margin:10px 0}
+</style>
+
+<div class="top-bar">
+  <div class="logo">
+    <span class="logo-badge">GOLD</span>
+    <span class="logo-text"><span style="color:#D4A017;font-weight:700">Tally</span>Prime</span>
+    <span class="logo-sub">· GSTR-1 Launcher</span>
+  </div>
+  <div class="top-right">
+    <span class="status-dot" id="apiDot" style="background:#C0392B"></span><span class="status-text" id="apiStatus">API stopped</span>
+    <span class="status-dot" style="background:#D4A017"></span><span class="status-text">Month data</span>
+    <span class="network-badge" id="networkBadge">http://127.0.0.1:5050</span>
+    <button class="copy-btn" onclick="navigator.clipboard.writeText(document.getElementById('networkBadge').textContent)"><i class="ti ti-copy" aria-hidden="true"></i> Copy URL</button>
+    <span style="color:#8AA4CC;font-size:11px;margin-left:4px">Trofeo Solution</span>
+  </div>
+</div>
+
+<div class="layout">
+
+  <!-- LEFT: CONFIG -->
+  <div class="left-panel">
+    <div class="panel-header">
+      <div class="step-badge">1</div>
+      <span class="panel-title">Tally API sync (in-memory)</span>
+    </div>
+
+    <div class="config-body">
+
+      <div class="form-group">
+        <label class="form-label">Tally URL</label>
+        <input class="form-input" id="tallyUrl" value="192.168.10.126:9000" />
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Companies</label>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:5px">
+          <span></span>
+          <button class="btn-outline" style="padding:4px 10px;font-size:11px" onclick="fetchCompanies()"><i class="ti ti-refresh" aria-hidden="true" style="font-size:12px"></i> Fetch companies</button>
+        </div>
+        <div class="companies-box" id="companiesBox">
+          <div class="company-item"><input class="company-cb" type="checkbox" checked id="c1" value="SRG APPARELS LIMITED"><label class="company-name" for="c1">SRG APPARELS LIMITED</label></div>
+          <div class="company-item"><input class="company-cb" type="checkbox" checked id="c2" value="SRG APPARELS LIMITED (PROCESSING DIVISION)"><label class="company-name" for="c2">SRG APPARELS LIMITED (PROCESSING DIVISION)</label></div>
+          <div class="company-item"><input class="company-cb" type="checkbox" checked id="c3" value="SRG APPARELS LIMITED - SPINNING DIVISION 25-26"><label class="company-name" for="c3">SRG APPARELS LIMITED - SPINNING DIVISION 25-26</label></div>
+        </div>
+      </div>
+
+      <div class="date-row">
+        <div class="form-group">
+          <label class="form-label">From month</label>
+          <select class="form-select" id="fromSel">
+            <option value="20250401">Apr 2025</option><option value="20250501">May 2025</option><option value="20250601">Jun 2025</option>
+            <option value="20250701">Jul 2025</option><option value="20250801">Aug 2025</option><option value="20250901">Sep 2025</option>
+            <option value="20251001">Oct 2025</option><option value="20251101">Nov 2025</option><option value="20251201">Dec 2025</option>
+            <option value="20260101">Jan 2026</option><option value="20260201">Feb 2026</option><option value="20260301">Mar 2026</option>
+            <option value="20260401" selected>Apr 2026</option><option value="20260501">May 2026</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label class="form-label">To month</label>
+          <select class="form-select" id="toSel">
+            <option value="20250430">Apr 2025</option><option value="20250531">May 2025</option><option value="20250630">Jun 2025</option>
+            <option value="20250731">Jul 2025</option><option value="20250831">Aug 2025</option><option value="20250930">Sep 2025</option>
+            <option value="20251031">Oct 2025</option><option value="20251130">Nov 2025</option><option value="20251231">Dec 2025</option>
+            <option value="20260131">Jan 2026</option><option value="20260228">Feb 2026</option><option value="20260331">Mar 2026</option>
+            <option value="20260430" selected>Apr 2026</option><option value="20260531">May 2026</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label class="form-label">Round-off limit ₹</label>
+        <div class="roundoff-row">
+          <input type="number" id="roundOffLimit" value="1" min="0" max="100"/>
+          <span style="font-size:11px;color:#888">Differences within this limit are ignored</span>
+        </div>
+      </div>
+
+      <div class="checkbox-row">
+        <input type="checkbox" id="wipe" checked/>
+        <label for="wipe">Recreate schema (wipe and reload)</label>
+      </div>
+
+      <div class="action-row">
+        <button class="btn-gold" onclick="startFetch()"><i class="ti ti-database-import" aria-hidden="true"></i> Fetch data from Tally</button>
+        <button class="btn-outline" onclick="recalculate()"><i class="ti ti-refresh" aria-hidden="true"></i> Recalculate</button>
+      </div>
+
+    </div>
+
+    <div class="progress-section">
+      <div class="progress-label">
+        <span id="progLabel">Ready</span>
+        <span class="pct" id="progPct">0%</span>
+      </div>
+      <div class="progress-bar-bg">
+        <div class="progress-bar-fill" id="progBar"></div>
+      </div>
+      <div class="progress-status" id="progStatus">Waiting for sync...</div>
+    </div>
+  </div>
+
+  <!-- RIGHT: ACTIVITY LOG -->
+  <div class="right-panel">
+    <div class="panel-header-dark">
+      <div class="step-badge-gold">2</div>
+      <span class="panel-title-dark">Activity log</span>
+      <div style="margin-left:auto;display:flex;gap:8px">
+        <button class="btn-outline" style="background:#112240;border-color:#2A4E8C;color:#8AA4CC;padding:4px 10px;font-size:11px" onclick="openDashboard()"><i class="ti ti-layout-dashboard" aria-hidden="true" style="font-size:12px"></i> Open dashboard</button>
+        <button class="btn-outline" style="background:#112240;border-color:#2A4E8C;color:#8AA4CC;padding:4px 10px;font-size:11px"><i class="ti ti-heart-rate-monitor" aria-hidden="true" style="font-size:12px"></i> Health check</button>
+        <button class="btn-outline" style="background:#112240;border-color:#2A4E8C;color:#8AA4CC;padding:4px 10px;font-size:11px"><i class="ti ti-settings" aria-hidden="true" style="font-size:12px"></i> Edit .env</button>
+      </div>
+    </div>
+
+    <div class="log-body" id="logBody">
+      <div class="log-entry info">[16:58:47] GET /api/voucher-errors/2917 HTTP/1.1 200 -</div>
+      <div class="log-entry info">[16:58:49] POST /api/vouchers/2917/re-sync HTTP/1.1 200 -</div>
+      <div class="log-entry info">[16:58:59] GET /api/branches?company=33AADCS8162K1Z4 HTTP/1.1 200 -</div>
+      <div class="log-entry info">[16:58:59] GET /api/periods?company=33AADCS8162K1Z4 HTTP/1.1 200 -</div>
+      <div class="log-entry info">[16:58:59] GET /api/flags?company=33AADCS8162K1Z4&month=2026-05 HTTP/1.1 200 -</div>
+      <div class="log-entry info">[16:58:59] GET /api/summary?company=33AADCS8162K1Z4&month=2026-05 HTTP/1.1 200 -</div>
+      <div class="log-entry info">[16:58:59] GET /api/vouchers?company=33AADCS8162K1Z4&month=2026-05 HTTP/1.1 200 -</div>
+      <div class="log-entry info">[16:59:00] GET /api/return-view?company=33AADCS8162K1Z4&month=2026-05 HTTP/1.1 200 -</div>
+      <div class="log-entry info">[17:00:11] GET /api/voucher-errors/2919 HTTP/1.1 200 -</div>
+      <div class="log-entry info">[17:03:48] GET /api/voucher-errors/2919 HTTP/1.1 200 -</div>
+      <div class="log-entry info">[17:03:50] POST /api/vouchers/2919/re-sync HTTP/1.1 200 -</div>
+      <div class="log-entry info">[17:03:57] GET /api/summary?company=33AADCS8162K1Z4&month=2026-05 HTTP/1.1 200 -</div>
+      <div class="log-entry info">[17:03:57] GET /api/flags?company=33AADCS8162K1Z4&month=2026-05 HTTP/1.1 200 -</div>
+      <div class="log-entry info">[17:03:57] GET /api/vouchers?company=33AADCS8162K1Z4&month=2026-05 HTTP/1.1 200 -</div>
+      <div class="log-entry info">[17:03:57] GET /api/return-view?company=33AADCS8162K1Z4&month=2026-05 HTTP/1.1 200 -</div>
+      <div class="log-entry info">[17:04:44] GET /api/voucher-errors/244 HTTP/1.1 200 -</div>
+      <div class="log-entry info">[17:20:14] POST /api/reload HTTP/1.1 200 -</div>
+      <div class="log-entry success">[17:20:14] Recalculated in memory ✓ — 2912 vouchers (month all)</div>
+    </div>
+
+    <div class="log-footer">
+      <span id="logCount">18 entries</span>
+      <button class="clear-btn" onclick="clearLog()">Clear</button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+let pollInterval = null;
+
+function startPolling() {
+  if (pollInterval) return;
+  pollInterval = setInterval(() => {
+    if(window.pywebview && window.pywebview.api) {
+      window.pywebview.api.get_updates().then(updates => {
+        // Update logs
+        if(updates.logs && updates.logs.length > 0) {
+          updates.logs.forEach(log => {
+            addLog(log.msg, log.tag);
+          });
+        }
+        
+        // Update progress
+        if(updates.progress) {
+          setProgress(updates.progress.pct, updates.progress.label, updates.progress.status);
+        }
+        
+        // Update API status
+        if(updates.api_status) {
+          setApiStatus(updates.api_status.running, updates.api_status.port);
+        }
+      });
+    }
+  }, 500);
+}
+
+// Add event listener for pywebview ready
+window.addEventListener('pywebviewready', function() {
+  startPolling();
+});
+
+// Auto-sync "To month" with "From month" for single-month extraction
+document.addEventListener('DOMContentLoaded', () => {
+  const fromSel = document.getElementById('fromSel');
+  const toSel = document.getElementById('toSel');
+  if(fromSel && toSel) {
+    fromSel.addEventListener('change', (e) => {
+      toSel.selectedIndex = e.target.selectedIndex;
+    });
+  }
+});
+
+function fetchCompanies() {
+  const url = document.getElementById('tallyUrl').value;
+  if(window.pywebview) {
+    document.getElementById('companiesBox').innerHTML = '<i>Fetching...</i>';
+    window.pywebview.api.fetch_companies(url).then(comps => {
+      const box = document.getElementById('companiesBox');
+      box.innerHTML = '';
+      if(!comps || comps.length===0) {
+        box.innerHTML = '<span style="color:red">No companies found.</span>';
+        return;
+      }
+      comps.forEach((c, idx) => {
+        box.innerHTML += `<div class="company-item"><input class="company-cb" type="checkbox" checked id="c${idx}" value="${c}"><label class="company-name" for="c${idx}">${c}</label></div>`;
+      });
+    });
+  }
+}
+
+function startFetch(){
+  const url = document.getElementById('tallyUrl').value;
+  const fromSel = document.getElementById('fromSel').value;
+  const toSel = document.getElementById('toSel').value;
+  const wipe = document.getElementById('wipe').checked;
+  const roundOff = document.getElementById('roundOffLimit').value;
+  
+  const cbs = document.querySelectorAll('.company-cb:checked');
+  const comps = Array.from(cbs).map(cb => cb.value);
+  
+  if(comps.length === 0) {
+    alert('Please select at least one company');
+    return;
+  }
+  
+  if(window.pywebview) {
+    document.getElementById('progBar').style.width = '0%';
+    document.getElementById('progPct').textContent = '0%';
+    document.getElementById('progLabel').textContent = 'Starting...';
+    document.getElementById('progStatus').textContent = 'Connecting to backend...';
+    
+    // Disable button
+    const btn = document.querySelector('.btn-gold');
+    btn.disabled = true;
+    btn.style.opacity = '0.5';
+    
+    window.pywebview.api.fetch_data({
+        tally_url: url,
+        companies: comps,
+        from_month: fromSel,
+        to_month: toSel,
+        wipe: wipe,
+        round_off: roundOff
+    }).then(res => {
+        btn.disabled = false;
+        btn.style.opacity = '1';
+    }).catch(err => {
+        addLog('Error: ' + err, 'error');
+        btn.disabled = false;
+        btn.style.opacity = '1';
+        setProgress(0, 'Failed', 'Error starting sync');
+    });
+  }
+}
+
+function recalculate(){
+  if(window.pywebview) {
+    window.pywebview.api.recalculate();
+  }
+}
+
+function openDashboard(){
+  if(window.pywebview) {
+    window.pywebview.api.open_dashboard();
+  }
+}
+
+// Backend calls this to stream logs
+function addLog(msg, cls='info'){
+  const lb = document.getElementById('logBody');
+  const t = new Date();
+  const ts = `${String(t.getHours()).padStart(2,'0')}:${String(t.getMinutes()).padStart(2,'0')}:${String(t.getSeconds()).padStart(2,'0')}`;
+  const d = document.createElement('div');
+  d.className = 'log-entry ' + cls;
+  d.textContent = `[${ts}] ${msg}`;
+  lb.appendChild(d);
+  lb.scrollTop = lb.scrollHeight;
+  const entries = lb.querySelectorAll('.log-entry');
+  document.getElementById('logCount').textContent = entries.length + ' entries';
+}
+
+function setProgress(pct, label, status){
+  document.getElementById('progBar').style.width = pct + '%';
+  document.getElementById('progPct').textContent = pct + '%';
+  document.getElementById('progLabel').textContent = label;
+  document.getElementById('progStatus').textContent = status;
+}
+
+function setApiStatus(isRunning, port) {
+  const dot = document.getElementById('apiDot');
+  const txt = document.getElementById('apiStatus');
+  if(isRunning) {
+    dot.style.background = '#27AE60';
+    txt.textContent = `API running :${port}`;
+  } else {
+    dot.style.background = '#C0392B';
+    txt.textContent = 'API stopped';
+  }
+}
+
+function clearLog(){
+  document.getElementById('logBody').innerHTML='';
+  document.getElementById('logCount').textContent='0 entries';
+}
+</script>
