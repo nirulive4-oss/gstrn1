@@ -91,11 +91,12 @@ class LauncherAPI:
                 
                 try:
                     for idx, comp in enumerate(companies):
+                        comp_idx_str = f"[{idx+1}/{len(companies)}]"
                         self._add_log(f'>>> Syncing {idx+1}/{len(companies)}: {comp}', 'info')
                         pct = int(((idx) / len(companies)) * 80)
-                        self._set_progress(pct, f'Syncing {comp}', 'Parsing vouchers...')
+                        self._set_progress(pct, f'{comp_idx_str} Syncing {comp}', 'Parsing vouchers...')
                         
-                        args = [sys.executable, PARSER,
+                        args = [sys.executable, "-u", PARSER,
                                 "--tally-url", tally_url,
                                 "--company", comp,
                                 "--from-date", from_month,
@@ -112,6 +113,14 @@ class LauncherAPI:
                             if "error" in clean_line.lower(): tag = "error"
                             elif "warning" in clean_line.lower(): tag = "warn"
                             elif "complete" in clean_line.lower() or "inserted" in clean_line.lower() or "successfully" in clean_line.lower(): tag = "success"
+                            
+                            if "PROGRESS:" in clean_line:
+                                import re
+                                match = re.search(r"PROGRESS:(\d+)/(\d+):(\d+)%", clean_line)
+                                if match:
+                                    current_v, total_v, sub_pct = match.groups()
+                                    overall_pct = int(((idx + (int(sub_pct) / 100)) / len(companies)) * 80)
+                                    self._set_progress(overall_pct, f'{comp_idx_str} Syncing {comp}', f'Fetched {current_v} of {total_v} vouchers...')
                             
                             self._add_log(clean_line, tag)
                         proc.wait()

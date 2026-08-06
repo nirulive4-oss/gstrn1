@@ -122,23 +122,11 @@ body{font-family:var(--font-sans);background:#F0F4F8;min-height:100vh}
       <div class="date-row">
         <div class="form-group">
           <label class="form-label">From month</label>
-          <select class="form-select" id="fromSel">
-            <option value="20250401">Apr 2025</option><option value="20250501">May 2025</option><option value="20250601">Jun 2025</option>
-            <option value="20250701">Jul 2025</option><option value="20250801">Aug 2025</option><option value="20250901">Sep 2025</option>
-            <option value="20251001">Oct 2025</option><option value="20251101">Nov 2025</option><option value="20251201">Dec 2025</option>
-            <option value="20260101">Jan 2026</option><option value="20260201">Feb 2026</option><option value="20260301">Mar 2026</option>
-            <option value="20260401" selected>Apr 2026</option><option value="20260501">May 2026</option>
-          </select>
+          <input type="date" class="form-input" id="fromSel" value="2026-04-01" />
         </div>
         <div class="form-group">
-          <label class="form-label">To month</label>
-          <select class="form-select" id="toSel">
-            <option value="20250430">Apr 2025</option><option value="20250531">May 2025</option><option value="20250630">Jun 2025</option>
-            <option value="20250731">Jul 2025</option><option value="20250831">Aug 2025</option><option value="20250930">Sep 2025</option>
-            <option value="20251031">Oct 2025</option><option value="20251130">Nov 2025</option><option value="20251231">Dec 2025</option>
-            <option value="20260131">Jan 2026</option><option value="20260228">Feb 2026</option><option value="20260331">Mar 2026</option>
-            <option value="20260430" selected>Apr 2026</option><option value="20260531">May 2026</option>
-          </select>
+          <label class="form-label">To date</label>
+          <input type="date" class="form-input" id="toSel" value="2026-04-30" />
         </div>
       </div>
 
@@ -156,8 +144,9 @@ body{font-family:var(--font-sans);background:#F0F4F8;min-height:100vh}
       </div>
 
       <div class="action-row">
-        <button class="btn-gold" onclick="startFetch()"><i class="ti ti-database-import" aria-hidden="true"></i> Fetch data from Tally</button>
+        <button class="btn-gold" id="fetchDataBtn" onclick="startFetch()"><i class="ti ti-database-import" aria-hidden="true"></i> Fetch data from Tally</button>
         <button class="btn-outline" onclick="recalculate()"><i class="ti ti-refresh" aria-hidden="true"></i> Recalculate</button>
+        <button class="btn-gold" style="grid-column: span 2;" onclick="openDashboard()"><i class="ti ti-layout-dashboard" aria-hidden="true"></i> Open dashboard</button>
       </div>
 
     </div>
@@ -180,7 +169,6 @@ body{font-family:var(--font-sans);background:#F0F4F8;min-height:100vh}
       <div class="step-badge-gold">2</div>
       <span class="panel-title-dark">Activity log</span>
       <div style="margin-left:auto;display:flex;gap:8px">
-        <button class="btn-outline" style="background:#112240;border-color:#2A4E8C;color:#8AA4CC;padding:4px 10px;font-size:11px" onclick="openDashboard()"><i class="ti ti-layout-dashboard" aria-hidden="true" style="font-size:12px"></i> Open dashboard</button>
         <button class="btn-outline" style="background:#112240;border-color:#2A4E8C;color:#8AA4CC;padding:4px 10px;font-size:11px"><i class="ti ti-heart-rate-monitor" aria-hidden="true" style="font-size:12px"></i> Health check</button>
         <button class="btn-outline" style="background:#112240;border-color:#2A4E8C;color:#8AA4CC;padding:4px 10px;font-size:11px"><i class="ti ti-settings" aria-hidden="true" style="font-size:12px"></i> Edit .env</button>
       </div>
@@ -233,6 +221,13 @@ function startPolling() {
         // Update progress
         if(updates.progress) {
           setProgress(updates.progress.pct, updates.progress.label, updates.progress.status);
+          if (updates.progress.pct === 100) {
+            const btn = document.getElementById('fetchDataBtn');
+            if (btn) {
+              btn.disabled = false;
+              btn.style.opacity = '1';
+            }
+          }
         }
         
         // Update API status
@@ -249,13 +244,22 @@ window.addEventListener('pywebviewready', function() {
   startPolling();
 });
 
-// Auto-sync "To month" with "From month" for single-month extraction
+// Auto-sync "To date" to end of month based on "From date"
 document.addEventListener('DOMContentLoaded', () => {
   const fromSel = document.getElementById('fromSel');
   const toSel = document.getElementById('toSel');
   if(fromSel && toSel) {
     fromSel.addEventListener('change', (e) => {
-      toSel.selectedIndex = e.target.selectedIndex;
+      const d = new Date(e.target.value);
+      if (!isNaN(d.getTime())) {
+        // Get last day of that month
+        const lastDay = new Date(d.getFullYear(), d.getMonth() + 1, 0);
+        // Format as YYYY-MM-DD
+        const y = lastDay.getFullYear();
+        const m = String(lastDay.getMonth() + 1).padStart(2, '0');
+        const day = String(lastDay.getDate()).padStart(2, '0');
+        toSel.value = `${y}-${m}-${day}`;
+      }
     });
   }
 });
@@ -280,8 +284,13 @@ function fetchCompanies() {
 
 function startFetch(){
   const url = document.getElementById('tallyUrl').value;
-  const fromSel = document.getElementById('fromSel').value;
-  const toSel = document.getElementById('toSel').value;
+  let fromSel = document.getElementById('fromSel').value;
+  let toSel = document.getElementById('toSel').value;
+  
+  // Convert YYYY-MM-DD to YYYYMMDD for backend
+  fromSel = fromSel.replace(/-/g, '');
+  toSel = toSel.replace(/-/g, '');
+  
   const wipe = document.getElementById('wipe').checked;
   const roundOff = document.getElementById('roundOffLimit').value;
   
@@ -300,9 +309,11 @@ function startFetch(){
     document.getElementById('progStatus').textContent = 'Connecting to backend...';
     
     // Disable button
-    const btn = document.querySelector('.btn-gold');
-    btn.disabled = true;
-    btn.style.opacity = '0.5';
+    const btn = document.getElementById('fetchDataBtn');
+    if (btn) {
+      btn.disabled = true;
+      btn.style.opacity = '0.5';
+    }
     
     window.pywebview.api.fetch_data({
         tally_url: url,
@@ -312,12 +323,13 @@ function startFetch(){
         wipe: wipe,
         round_off: roundOff
     }).then(res => {
-        btn.disabled = false;
-        btn.style.opacity = '1';
+        // Button will be re-enabled by polling when progress hits 100%
     }).catch(err => {
         addLog('Error: ' + err, 'error');
-        btn.disabled = false;
-        btn.style.opacity = '1';
+        if (btn) {
+          btn.disabled = false;
+          btn.style.opacity = '1';
+        }
         setProgress(0, 'Failed', 'Error starting sync');
     });
   }

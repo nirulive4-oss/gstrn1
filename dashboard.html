@@ -475,7 +475,8 @@ const state = {gstin:'', branch:'', month:'', flagFilter:'all', flagPage:1, vPag
                returnTab:'all_recs', returnData:null, vSlab:'', vTxnType:'', flagView:'list',
                rvSortCol:'total_invoice_amount', rvSortDir:'desc', rvPage:1,
                flagSortCol:'severity', flagSortDir:'asc', flagList:[],
-               vSortCol:'voucher_date', vSortDir:'desc', vList:[], fSearchText:''};
+               vSortCol:'voucher_date', vSortDir:'desc', vList:[], fSearchText:'',
+               selectedVouchers: new Set()};
 
 const fmtN = n => (n==null?'—':Number(n).toLocaleString('en-IN'));
 const fmtM = n => (n==null?'—':'₹'+Number(n).toLocaleString('en-IN',{maximumFractionDigits:2}));
@@ -875,6 +876,7 @@ function drawTrend(data){
 
 /* ---------- return view ---------- */
 const REGISTER_COLS = [
+  ['select', ''],
   ['error_count', 'Errors'],
   ['type', 'Type'],
   ['voucher_type', 'Voucher Type'],
@@ -951,7 +953,7 @@ function toggleColumnSelector(event) {
     <div class="col-selector-list">
   `;
 
-  const MANDATORY_COLS = ['error_count', 'type', 'party_name', 'party_gstin'];
+  const MANDATORY_COLS = ['select', 'error_count', 'type', 'party_name', 'party_gstin'];
   REGISTER_COLS.forEach(c => {
     if (MANDATORY_COLS.includes(c[0])) return;
     const isChecked = state.visibleCols.includes(c[0]);
@@ -1120,8 +1122,15 @@ function renderRegisterTable(t) {
   window.currentFilteredRecords = recs;
 
   const def = RETURN_DEFS[t] || {title: 'GST Filing Register', cols: REGISTER_COLS};
+  
+  const selCount = state.selectedVouchers ? state.selectedVouchers.size : 0;
+  const resolveBtn = selCount > 0 
+    ? `<button class="btn" id="universalResolveBtn" style="background:var(--ok);color:white" onclick="resolveSelected()">🔄 Resolve Selected (${selCount})</button>`
+    : '';
+
   let head = `<div class="tab-toolbar"><div class="ttitle" style="font-weight:600;color:var(--navy);font-size:13px">${esc(def.title)} — ${recs.length} line items</div>` +
     `<div style="display:flex;gap:8px;align-items:center;">` +
+    resolveBtn +
     `<button id="colSelectorBtn" class="btn ghost" onclick="toggleColumnSelector(event)">⚙️ Columns</button>` +
     `<button class="btn" onclick="exportReturnCSV()">⬇ Export CSV</button>` +
     `</div></div>`;
@@ -1151,10 +1160,11 @@ function renderRegisterTable(t) {
     return state.rvSortDir === 'asc' ? ' ↑' : ' ↓';
   };
 
-  const MANDATORY_COLS = ['error_count', 'type', 'party_name', 'party_gstin'];
+  const MANDATORY_COLS = ['select', 'error_count', 'type', 'party_name', 'party_gstin'];
   const activeCols = def.cols.filter(c => MANDATORY_COLS.includes(c[0]) || state.visibleCols.includes(c[0]));
 
   const COL_WIDTHS = {
+    select: 40,
     error_count: 75,
     type: 70,
     voucher_type: 120,
@@ -1195,7 +1205,13 @@ function renderRegisterTable(t) {
   activeCols.forEach(c => {
     const style = getStickyStyle(c[0], true);
     const styleAttr = style ? ` style="${style}"` : '';
-    h += `<th${styleAttr} onclick="onRvSort('${c[0]}')">${esc(c[1])}${getSortArrow(c[0])}</th>`;
+    if (c[0] === 'select') {
+      const pageIds = JSON.stringify(pageList.map(r => r.voucher_id));
+      const allSelected = pageList.length > 0 && pageList.every(r => state.selectedVouchers.has(r.voucher_id));
+      h += `<th${styleAttr} style="text-align:center"><input type="checkbox" ${allSelected ? 'checked' : ''} onchange="toggleSelectAll(this, ${pageIds})"></th>`;
+    } else {
+      h += `<th${styleAttr} onclick="onRvSort('${c[0]}')">${esc(c[1])}${getSortArrow(c[0])}</th>`;
+    }
   });
   h += '</tr></thead><tbody>';
 
@@ -1213,7 +1229,11 @@ function renderRegisterTable(t) {
         cls = v === 0 ? ' class="zero"' : '';
         v = fmtN(v);
       } else {
-        if (c[0] === 'error_count') {
+        if (c[0] === 'select') {
+          const isChecked = state.selectedVouchers.has(r.voucher_id);
+          v = `<input type="checkbox" ${isChecked ? 'checked' : ''} onchange="toggleVoucherSelect(this, ${r.voucher_id})">`;
+          inlineStyle += (inlineStyle ? '; ' : '') + 'text-align:center;';
+        } else if (c[0] === 'error_count') {
           const errs = r.error_count || 0;
           const warns = (r.warning_count || 0) + (r.info_count || 0);
           if (errs === 0 && warns === 0) {
@@ -1291,6 +1311,70 @@ function renderRegisterTable(t) {
 
   h += '</tbody></table></div>';
   pane.innerHTML = head + h + pagerHtml;
+}
+
+function toggleSelectAll(cb, ids) {
+  if (cb.checked) {
+    ids.forEach(id => state.selectedVouchers.add(id));
+  } else {
+    ids.forEach(id => state.selectedVouchers.delete(id));
+  }
+  renderRegisterTable(state.returnTab);
+}
+
+function toggleVoucherSelect(cb, id) {
+  if (cb.checked) {
+    state.selectedVouchers.add(id);
+  } else {
+    state.selectedVouchers.delete(id);
+  }
+  renderRegisterTable(state.returnTab);
+}
+
+async function resolveSelected() {
+  const queue = Array.from(state.selectedVouchers);
+  if (queue.length === 0) return;
+  
+  const btn = document.getElementById('universalResolveBtn');
+  if (btn) {
+    btn.disabled = true;
+    btn.innerText = `Resolving 0 / ${queue.length}...`;
+  }
+  
+  let completed = 0;
+  let hasErrors = false;
+  
+  const worker = async () => {
+    while (queue.length > 0) {
+      const vid = queue.shift();
+      try {
+        const res = await fetch(`/api/vouchers/${vid}/re-sync`, { method: 'POST' });
+        if (!res.ok) hasErrors = true;
+      } catch (e) {
+        hasErrors = true;
+      }
+      completed++;
+      if (btn) btn.innerText = `Resolving ${completed} / ${state.selectedVouchers.size}...`;
+    }
+  };
+  
+  const BATCH_SIZE = 3;
+  const workers = [];
+  for (let i = 0; i < Math.min(BATCH_SIZE, queue.length); i++) {
+    workers.push(worker());
+  }
+  
+  await Promise.all(workers);
+  
+  state.selectedVouchers.clear();
+  
+  if (hasErrors) {
+    alert('Finished processing, but some vouchers failed to re-sync.');
+  } else {
+    alert(`Successfully resolved ${completed} voucher(s).`);
+  }
+  
+  loadReturnView();
 }
 
 function mapErrorDescription(desc) {
@@ -1560,10 +1644,7 @@ function exportReturnCSV(){
       const errs = r.error_count || 0;
       const warns = (r.warning_count || 0) + (r.info_count || 0);
       if (errs === 0 && warns === 0) return 'No Errors';
-      let parts = [];
-      if (errs > 0) parts.push(`${errs}E`);
-      if (warns > 0) parts.push(`${warns}W`);
-      return parts.join(' ');
+      return r.error_text || 'Errors present';
     }
     return r[c[0]] == null ? '' : r[c[0]];
   })));

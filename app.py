@@ -662,12 +662,13 @@ def _get_register_data(conn, where, params, classification=None, txn_type=None):
         f"GROUP BY voucher_id, tax_type",
         vids).fetchall()
 
-    # ── 3. Error count per voucher only — descriptions are lazy-loaded ──────
+    # ── 3. Error count and texts per voucher ──────
     flag_rows = conn.execute(
         f"SELECT voucher_id, "
         f"       SUM(CASE WHEN severity = 'Error' THEN 1 ELSE 0 END) AS err_cnt, "
         f"       SUM(CASE WHEN severity = 'Warning' THEN 1 ELSE 0 END) AS warn_cnt, "
-        f"       SUM(CASE WHEN severity = 'Info' THEN 1 ELSE 0 END) AS info_cnt "
+        f"       SUM(CASE WHEN severity = 'Info' THEN 1 ELSE 0 END) AS info_cnt, "
+        f"       GROUP_CONCAT('• ' || UPPER(severity) || ' ' || flag_code || ' - ' || description, '  |  ') AS err_texts "
         f"FROM validation_flags "
         f"WHERE is_resolved = 0 AND voucher_id IN ({qm}) "
         f"GROUP BY voucher_id",
@@ -683,12 +684,13 @@ def _get_register_data(conn, where, params, classification=None, txn_type=None):
     for t in tax_rows:
         tax_by_vid[t["voucher_id"]][t["tax_type"]] = t["amt"]
 
-    err_count_by_vid = {vid: {"Error": 0, "Warning": 0, "Info": 0} for vid in vids}
+    err_count_by_vid = {vid: {"Error": 0, "Warning": 0, "Info": 0, "Texts": ""} for vid in vids}
     for f in flag_rows:
         err_count_by_vid[f["voucher_id"]] = {
             "Error": f["err_cnt"] or 0,
             "Warning": f["warn_cnt"] or 0,
-            "Info": f["info_cnt"] or 0
+            "Info": f["info_cnt"] or 0,
+            "Texts": f["err_texts"] or ""
         }
 
     # ── Build output rows — ONE ROW PER VOUCHER ───────────────────────────
@@ -788,6 +790,7 @@ def _get_register_data(conn, where, params, classification=None, txn_type=None):
                 "error_count":      error_count["Error"],
                 "warning_count":    error_count["Warning"],
                 "info_count":       error_count["Info"],
+                "error_text":       error_count["Texts"],
             })
         else:
             # Voucher has no line items — use tax_entries for taxes.
@@ -818,6 +821,7 @@ def _get_register_data(conn, where, params, classification=None, txn_type=None):
                 "error_count":      error_count["Error"],
                 "warning_count":    error_count["Warning"],
                 "info_count":       error_count["Info"],
+                "error_text":       error_count["Texts"],
             })
 
     return {
