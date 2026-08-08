@@ -16,12 +16,12 @@
 *{box-sizing:border-box;margin:0;padding:0}
 body{font-family:var(--font-sans);background:var(--bg);min-height:100vh;color:#333}
 /* ---- top bar ---- */
-.top-bar{background:var(--navy);padding:10px 20px;display:flex;align-items:center;
-  justify-content:space-between;flex-wrap:wrap;gap:10px;position:sticky;top:0;z-index:50}
-.logo{color:#fff;font-size:13px;font-weight:500;display:flex;align-items:center;gap:8px}
+.top-bar{background:var(--navy);padding:15px 24px;display:flex;align-items:center;
+  justify-content:space-between;flex-wrap:nowrap;gap:10px;position:sticky;top:0;z-index:50}
+.logo{color:#fff;font-size:13px;font-weight:500;display:flex;align-items:center;gap:8px;white-space:nowrap}
 .logo-badge{background:var(--gold);color:var(--navy);font-size:10px;font-weight:700;
   padding:2px 7px;border-radius:3px;letter-spacing:.5px}
-.nav-right{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.nav-right{display:flex;align-items:center;gap:6px;flex-wrap:nowrap;white-space:nowrap}
 .nav-right label{color:#9db4d6;font-size:10px;text-transform:uppercase;letter-spacing:.4px;margin-right:2px}
 .nav-right select{font-size:12px;padding:6px 10px;border-radius:4px;border:none;
   background:var(--navy2);color:#fff;cursor:pointer;max-width:280px}
@@ -252,10 +252,7 @@ canvas{max-width:100%}
 
 <div class="top-bar">
   <div class="logo">
-    <span class="logo-badge">GST</span>
-    <span style="color:var(--gold);font-weight:700;font-size:14px">Trofeo</span>
-    <span style="color:#fff;font-size:14px">Solution</span>
-    &nbsp;·&nbsp; GSTR-1 Return Portal
+    <span style="color:#fff;font-size:16px;font-weight:700;letter-spacing:0.5px">Trofeo Dashboard</span>
   </div>
   <div class="nav-right">
     <span><label>Client</label><select id="selGstin" onchange="onGstinChange()"></select></span>
@@ -265,6 +262,7 @@ canvas{max-width:100%}
     <button class="btn" onclick="openExceptionReport()" title="Tally-style Uncertain Transactions — all error buckets for the selected month">⚠ Exception Report</button>
     <button class="btn" onclick="backToLauncher(this)" title="Bring the launcher window to the front">🖥 Launcher</button>
     <span class="status-pill" id="statusPill">Ready</span>
+    <span style="font-size:11px; margin-left:8px; padding: 5px 14px; background: linear-gradient(135deg, #1A2E45 0%, #0F172A 100%); border: 1px solid #D4A017; color: #A0B2C6; border-radius: 20px; font-weight: 500; box-shadow: 0 0 12px rgba(212, 160, 23, 0.15); display: flex; align-items: center; gap: 4px;">Powered by <span style="color: #D4A017; font-weight: 700; letter-spacing: 0.5px;">TROFEO SOLUTION</span></span>
   </div>
 </div>
 
@@ -356,6 +354,7 @@ canvas{max-width:100%}
   <!-- RETURN VIEW -->
   <div class="section-head"><span>GSTR-1 Return view</span></div>
   <div class="card" style="padding: 16px 20px;">
+    <div id="tallyReturnSummaryWrap" style="margin-bottom:16px"></div>
     <div class="rv-search-bar" id="rvSearchContainer" style="display:none; gap:6px; flex-wrap:wrap; align-items:center;">
       <input type="text" id="rvSearch" placeholder="Search customer (Name / GSTIN)..." onkeydown="if(event.key==='Enter')onRvSearchInput()">
       <button class="btn ghost" onclick="onRvSearchInput()">🔍 Search</button>
@@ -415,7 +414,7 @@ canvas{max-width:100%}
 </div>
 
 <div id="drillPanel" style="display:none">
-  <div class="section-head"><span>Total tax breakup (by ledger rate)</span></div>
+  <div class="section-head"><span>Total tax breakup (by GST Slab)</span></div>
   <div class="card">
     <div class="tab-toolbar">
       <button class="btn ghost" onclick="backToDashboard()">← Back to dashboard</button>
@@ -434,9 +433,7 @@ canvas{max-width:100%}
       <button class="btn ghost" onclick="backToDashboardFromFlags()">← Back to dashboard</button>
       <div id="flagsInfo" style="font-size:13px;color:#666;align-self:center">Filing validation issues</div>
     </div>
-    <div style="background:#EAF2FB; border:1px solid #2980B9; color:#1B3A6B; padding:10px 14px; border-radius:8px; margin-bottom:14px; font-size:13px; line-height:1.5;">
-      ℹ Flags can only be resolved by fixing the issue in Tally, re-exporting the XML, and re-importing in the launcher. Use "Mark as Noted" to track which flags you have reviewed.
-    </div>
+
     <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;margin-bottom:10px;gap:8px">
       <div class="fbtns" id="flagFilters" style="margin-bottom:0">
         <button class="fbtn active" data-f="all" onclick="setFlagFilter('all')">All</button>
@@ -452,9 +449,7 @@ canvas{max-width:100%}
         <button class="btn" onclick="exportFlagsCSV()" title="Export this error list to CSV (like Tally)">⬇ Export CSV</button>
       </div>
       <div class="fbtns" id="flagViews" style="margin-bottom:0">
-        <button class="fbtn active" data-v="list" onclick="setFlagView('list')">List View</button>
-        <button class="fbtn" data-v="group" onclick="setFlagView('group')">Group by Issue</button>
-        <button class="fbtn" data-v="customer" onclick="setFlagView('customer')">By Customer</button>
+        <button class="fbtn active" data-v="group" onclick="setFlagView('group')">Group by Issue</button>
         <button class="fbtn" data-v="voucher" onclick="setFlagView('voucher')">By Voucher</button>
       </div>
     </div>
@@ -472,7 +467,7 @@ canvas{max-width:100%}
 <script>
 const API = (location.protocol === 'file:') ? 'http://localhost:5000' : '';
 const state = {gstin:'', branch:'', month:'', flagFilter:'all', flagPage:1, vPage:1,
-               returnTab:'all_recs', returnData:null, vSlab:'', vTxnType:'', flagView:'list',
+               returnTab:'all_recs', returnData:null, vSlab:'', vTxnType:'', flagView:'group',
                rvSortCol:'total_invoice_amount', rvSortDir:'desc', rvPage:1,
                flagSortCol:'severity', flagSortDir:'asc', flagList:[],
                vSortCol:'voucher_date', vSortDir:'desc', vList:[], fSearchText:'',
@@ -519,7 +514,7 @@ async function api(path, timeoutMs){
   const ctrl = new AbortController();
   const t = setTimeout(()=>ctrl.abort(), timeoutMs || 20000);
   try {
-    const r = await fetch(API + path, {signal: ctrl.signal});
+    const r = await fetch(API + path, {signal: ctrl.signal, cache: "no-store"});
     if(!r.ok && r.status!==404){ throw new Error('HTTP '+r.status); }
     const j = await r.json();
     if(j.status!=='ok'){ throw new Error(j.message||'API error'); }
@@ -636,13 +631,19 @@ async function reloadAll(skipLoadDropdowns = false){
   updateHeader();
   try{
     setStatus('Loading…');
-    await Promise.all([
+    const promises = [
       loadSummary(),
       loadSalesSummary(),
       loadReturnView(),
       loadFlags(1),
       loadVouchers(1)
-    ]);
+    ];
+    if (document.getElementById('drillPanel').style.display === 'block' && window.currentDrillKind) {
+      promises.push(
+        api('/api/sales-summary?'+qs()).then(j => renderSalesTaxDrill(j.data, window.currentDrillKind))
+      );
+    }
+    await Promise.all(promises);
     clearError(); setStatus('Ready');
   }catch(e){ showError(e.message); setStatus('Offline'); }
 }
@@ -737,7 +738,7 @@ let currentDrillKind = 'sales';
 async function openSalesSummaryDrill(kind){
   try{
     setStatus('Loading…');
-    currentDrillKind = kind;
+    window.currentDrillKind = kind;
     const j = await api('/api/sales-summary?'+qs());
     renderSalesTaxDrill(j.data, kind);
     swapToDrill();
@@ -999,10 +1000,128 @@ function setAllColumns(val) {
   renderRegisterTable(state.returnTab);
 }
 
+function renderTallyReturnSummaryTable(data) {
+  if (!data) return '';
+  
+  const sections = [
+    { key: 'b2b', label: 'B2B Invoices 1A, 1B, 4C, 6B, 6C' },
+    { key: 'b2c_large', label: 'B2C (Large) Invoices 5A, 5B' },
+    { key: 'exports', label: 'Exports Invoices - 6A' },
+    { key: 'cdnr', label: 'Credit or Debit Notes (Registered) - 9B' },
+    { key: 'cdnur', label: 'Credit or Debit Notes (Unregistered) - 9B' },
+    { key: 'b2c_small', label: 'B2C (Small) Invoices - 7' },
+    { key: 'exempt', label: 'Nil Rated Invoices - 8A, 8B, 8C, 8D' }
+  ];
+
+  let totCount = 0;
+  let totTaxable = 0;
+  let totIgst = 0;
+  let totCgst = 0;
+  let totSgst = 0;
+  let totCess = 0;
+  let totTax = 0;
+  let totInvoice = 0;
+
+  let rowsHtml = '';
+  sections.forEach(s => {
+    const secData = data[s.key] || { count: 0, totals: {} };
+    const cnt = secData.count || 0;
+    const t = secData.totals || {};
+    const taxable = t.taxable_value || 0;
+    const igst = t.igst || 0;
+    const cgst = t.cgst || 0;
+    const sgst = t.sgst || 0;
+    const cess = t.cess || 0;
+    const taxAmt = igst + cgst + sgst + cess;
+    const invAmt = t.total_amount || 0;
+
+    const isCN = (s.key === 'cdnr' || s.key === 'cdnur');
+    if (isCN) {
+      totTaxable -= taxable;
+      totIgst -= igst;
+      totCgst -= cgst;
+      totSgst -= sgst;
+      totCess -= cess;
+      totTax -= taxAmt;
+      totInvoice -= invAmt;
+    } else {
+      totTaxable += taxable;
+      totIgst += igst;
+      totCgst += cgst;
+      totSgst += sgst;
+      totCess += cess;
+      totTax += taxAmt;
+      totInvoice += invAmt;
+    }
+    totCount += cnt;
+
+    const fmtCN = (val) => val ? (isCN ? `(-) ${fmtM(val)}` : fmtM(val)) : '';
+    const rowBg = cnt > 0 ? 'background:#FFFDF0; font-weight:600;' : '';
+    rowsHtml += `
+      <tr class="data-row" style="${rowBg} cursor:pointer" onclick="selectTab('${s.key}')">
+        <td style="text-align:left; color:${cnt>0 ? 'var(--navy)' : '#666'}">${esc(s.label)}</td>
+        <td style="text-align:center">${cnt > 0 ? cnt : ''}</td>
+        <td style="text-align:right">${fmtCN(taxable)}</td>
+        <td style="text-align:right">${fmtCN(igst)}</td>
+        <td style="text-align:right">${fmtCN(cgst)}</td>
+        <td style="text-align:right">${fmtCN(sgst)}</td>
+        <td style="text-align:right">${fmtCN(cess)}</td>
+        <td style="text-align:right; font-weight:${cnt>0?'600':'normal'}">${fmtCN(taxAmt)}</td>
+        <td style="text-align:right; font-weight:${cnt>0?'600':'normal'}">${fmtCN(invAmt)}</td>
+      </tr>
+    `;
+  });
+
+  return `
+    <div style="background:#fff; border-radius:8px; border:1px solid #d8e0ea; overflow:hidden; box-shadow:0 1px 3px rgba(0,0,0,0.06);">
+      <div style="background:var(--navy); color:#fff; padding:8px 12px; font-size:12px; font-weight:700; letter-spacing:0.5px; display:flex; justify-content:space-between; align-items:center">
+        <span>TALLY PRIME GSTR-1 RETURN VIEW SUMMARY</span>
+        <span style="font-size:10px; opacity:0.8; font-weight:400">CLICK ANY ROW TO VIEW REGISTER</span>
+      </div>
+      <div style="overflow-x:auto">
+        <table style="width:100%; border-collapse:collapse; font-size:12px">
+          <thead>
+            <tr style="background:#2A4E8C; color:#fff">
+              <th style="text-align:left; padding:8px 10px">Particulars</th>
+              <th style="text-align:center; padding:8px 10px">Vch Count (Summary)</th>
+              <th style="text-align:right; padding:8px 10px">Taxable Amount</th>
+              <th style="text-align:right; padding:8px 10px">IGST</th>
+              <th style="text-align:right; padding:8px 10px">CGST</th>
+              <th style="text-align:right; padding:8px 10px">SGST/UTGST</th>
+              <th style="text-align:right; padding:8px 10px">Cess</th>
+              <th style="text-align:right; padding:8px 10px">Tax Amount</th>
+              <th style="text-align:right; padding:8px 10px">Invoice Amount</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rowsHtml}
+            <tr class="total-row" style="background:#EBF1F9; font-weight:700; color:var(--navy); border-top:2px solid var(--navy)">
+              <td style="text-align:left; padding:9px 10px">Total</td>
+              <td style="text-align:center; padding:9px 10px">${totCount}</td>
+              <td style="text-align:right; padding:9px 10px">${fmtM(totTaxable)}</td>
+              <td style="text-align:right; padding:9px 10px">${totIgst ? fmtM(totIgst) : ''}</td>
+              <td style="text-align:right; padding:9px 10px">${totCgst ? fmtM(totCgst) : ''}</td>
+              <td style="text-align:right; padding:9px 10px">${totSgst ? fmtM(totSgst) : ''}</td>
+              <td style="text-align:right; padding:9px 10px">${totCess ? fmtM(totCess) : ''}</td>
+              <td style="text-align:right; padding:9px 10px">${fmtM(totTax)}</td>
+              <td style="text-align:right; padding:9px 10px">${fmtM(totInvoice)}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+}
+
 async function loadReturnView(){
   document.getElementById('returnPanes').innerHTML = getSkeletonHtml();
   const j = await api('/api/return-view?'+qs());
   state.returnData=j.data;
+  
+  const summaryWrap = document.getElementById('tallyReturnSummaryWrap');
+  if (summaryWrap) {
+    summaryWrap.innerHTML = renderTallyReturnSummaryTable(state.returnData);
+  }
   
   const tabLabels = {
     all_recs: "Sales Register",
@@ -1253,9 +1372,9 @@ function renderRegisterTable(t) {
             v = parts.join(' ');
           }
         } else if (c[0] === 'invoice_no' && v) {
-          v = `<span style="color:#2563EB;cursor:pointer;text-decoration:underline;font-weight:600;" onclick="openVoucherByNumber('${esc(v)}', this)">${esc(v)}</span>`;
+          v = esc(v);
         } else if (c[0] === 'credit_note_no' && v) {
-          v = `<span style="color:#2563EB;cursor:pointer;text-decoration:underline;font-weight:600;" onclick="openVoucherByNumber('${esc(v)}', this)">${esc(v)}</span>`;
+          v = esc(v);
         } else if (c[0] === 'branch') {
           v = esc(formatBranchDisplay(v));
         } else if (c[0] === 'gst_type') {

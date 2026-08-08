@@ -1264,9 +1264,9 @@ for _code, _rule in RULE_REGISTRY.items():
 def run_validation(conn, month=None, xml_path=None, voucher_id=None):
     cur = conn.cursor()
     if voucher_id:
-        cur.execute("DELETE FROM validation_flags WHERE voucher_id = ?", [voucher_id])
+        cur.execute("DELETE FROM validation_flags WHERE voucher_id = ? AND flag_code NOT IN ('F-22', 'F-35', 'F-36')", [voucher_id])
     else:
-        cur.execute("DELETE FROM validation_flags")
+        cur.execute("DELETE FROM validation_flags WHERE flag_code NOT IN ('F-22', 'F-35', 'F-36')")
 
     where = "WHERE is_cancelled = 0 AND txn_type IN ('SALES', 'CREDIT_NOTE')"
     params = []
@@ -1561,7 +1561,8 @@ def run_validation(conn, month=None, xml_path=None, voucher_id=None):
             if code and gstin[:2] != code:
                 flag(vid, vno, "F-02", "Warning", "GSTIN state code does not match Place of Supply")
         # F-03 duplicate voucher number under same company
-        if (vno or "").strip() not in ("", "-", "N/A", "n/a") and dup_count.get((v["company_gstin"], vno), 0) > 1:
+        vno_clean_f03 = (vno or "").strip().upper()
+        if vno_clean_f03 not in ("", "-", "N/A", "N/A.", ".") and dup_count.get((v["company_gstin"], vno), 0) > 1:
             flag(vid, vno, "F-03", "Warning",
                  "Duplicate voucher number under same company GSTIN")
         # F-04 invoice date outside selected period
@@ -1662,29 +1663,13 @@ def run_validation(conn, month=None, xml_path=None, voucher_id=None):
             is_export = v["gst_classification"] == "EXPORT"
             reg_type = (v["gstin_type"] or "").strip().upper()
             
-            # 1. Bucket 2 (F-36) Taxability Check (Higher Priority in Tally)
-            # Sales and Credit Notes do not require explicit taxability validations in GSTR-1 outward exceptions
-            b2_condition = False
-
-            # 1. Bucket 1 (F-35) GST Registration Check
-            b1_condition = False
-            if reg_type in ("UNKNOWN", ""):
-                b1_condition = True
-            elif reg_type in ("REGULAR", "COMPOSITION") and (not gstin or not _gstin_valid(gstin)):
-                b1_condition = True
-            elif not pos and not is_export:
-                b1_condition = True
-            
-            if b1_condition:
-                flag(vid, vno, "F-35", "Error", "GST Registration Details missing or invalid")
-
             # 2. Bucket 5 (F-41) Voucher No. Check (Hierarchical after Bucket 1)
             b5_condition = False
             vno_clean = (vno or "").strip()
             if len(vno_clean) > 16 or not vno_clean or re.search(r'[^a-zA-Z0-9/\-]', vno_clean):
                 b5_condition = True
                 
-            if not b1_condition and b5_condition:
+            if b5_condition:
                 flag(vid, vno, "F-41", "Error", "Voucher No. exceeds 16 characters, contains special characters, or is missing")
 
             # 3. Bucket 12 (F-40) Tax Rate is not specified Check (Hierarchical after Bucket 5)
@@ -1696,7 +1681,7 @@ def run_validation(conn, month=None, xml_path=None, voucher_id=None):
                             any(w in nm for w in ("round", "discount", "rebate", "write off", "writeoff", "freight", "transport", "packing", "charges")))
                 if any(((it["cgst_rate"] or 0) + (it["sgst_rate"] or 0) + (it["igst_rate"] or 0)) == 0 for it in gst_items if not _is_charge_rate(it)):
                     b12_condition = True
-            if not b1_condition and not b5_condition and b12_condition:
+            if not b5_condition and b12_condition:
                 flag(vid, vno, "F-40", "Error", "Tax Rate is not specified")
                 
             # 3. Bucket 3 (F-37) HSN/SAC Check
@@ -1740,7 +1725,7 @@ def run_validation(conn, month=None, xml_path=None, voucher_id=None):
             if b13_condition:
                 flag(vid, vno, "F-21", "Error", "Mismatch in GST Registration Details between the GST Registration master and the transaction")
                 
-            if not b1_condition and not b2_condition and not b12_condition and not b3_condition and not b4_condition and not b5_condition and not b11_condition and not b8_condition and not b13_condition:
+            if not b12_condition and not b3_condition and not b4_condition and not b5_condition and not b11_condition and not b8_condition and not b13_condition:
                 flag(vid, vno, "F-20", "Info", "GST status marked uncertain in Tally — needs manual review")
 
         # F-22 Manual GST override and/or tax amount mismatch
@@ -1830,7 +1815,7 @@ def run_validation(conn, month=None, xml_path=None, voucher_id=None):
                      "Credit note has no original invoice reference. Link the original invoice in Tally for proper GSTR-1 Table 9B filing.")
 
         # F-28: Place of supply missing or invalid
-        if not pos and sum(taxes.values()) > 0 and (not gstin or len(gstin) != 15) and cls != "EXPORT":
+        if not pos and sum(taxes.values()) > 0:
             flag(vid, vno, "F-28", "Error",
                  "Place of supply is missing. B2B/B2C classification and IGST vs CGST/SGST determination cannot be made without it.")
                  
@@ -1840,6 +1825,27 @@ def run_validation(conn, month=None, xml_path=None, voucher_id=None):
                  "Invoice value exceeds ₹5L but no e-invoice (IRN) found. Verify if e-invoicing is applicable for this company.")
 
 
+
+    # ── Automatic Tally Exception Report Import (F-35 & F-36) ──────────────────
+    _scan_dirs = []
+    for _d in ((os.path.dirname(os.path.abspath(xml_path)) if xml_path else None),
+               BASE_DIR):
+        if _d and os.path.isdir(_d) and _d not in _scan_dirs:
+            _scan_dirs.append(_d)
+            
+    for _d in _scan_dirs:
+        try:
+            for _name in sorted(os.listdir(_d)):
+                _low = _name.lower()
+                _path = os.path.join(_d, _name)
+                if not _low.endswith('.xml'): continue
+                
+                if 'gst registration' in _low:
+                    import_exception_report(conn, _path, 1, "F-35", "GST Registration Details missing or invalid (Tally Exception Report)")
+                elif 'taxability' in _low:
+                    import_exception_report(conn, _path, 2, "F-36", "Taxability Type is invalid or not specified (Tally Exception Report)")
+        except OSError:
+            pass
 
     cur.executemany(
         "INSERT INTO validation_flags "
@@ -2032,109 +2038,51 @@ def set_round_off_limit(conn, limit):
 # --------------------------------------------------------------------------
 
 
-def import_exception_report(conn, xml_path):
-    import xml.etree.ElementTree as ET
-    from datetime import datetime
-    print(f"Reading Exception XML {xml_path} ...")
-    with open(xml_path, 'r', encoding='utf-16', errors='replace') as f:
-        xml_content = f.read()
-    xml_content = re.sub(r'&#[xX]?[0-9a-fA-F]+;', '', xml_content)
+def import_exception_report(conn, path, bucket_number, flag_code, flag_description):
+    import re
+    import os
+    print(f"Reading Exception Report {os.path.basename(path)} for {flag_code} (Bucket {bucket_number}) ...", flush=True)
+    with open(path, "r", encoding="utf-16", errors="replace") as fh:
+        content = fh.read()
     
-    try:
-        root = ET.fromstring(xml_content)
-    except ET.ParseError:
-        xml_content = "<ROOT>" + xml_content + "</ROOT>"
-        root = ET.fromstring(xml_content)
-        
-    envelope = root if root.tag == 'ENVELOPE' else root.find('.//ENVELOPE')
-    records = []
-    if envelope is not None:
-        current = {}
-        for child in envelope:
-            if child.tag == 'GSTRDATE' and 'GSTRDATE' in current:
-                if current.get('GSTRDATE'):
-                    records.append(current)
-                current = {child.tag: child.text}
-            else:
-                current[child.tag] = child.text
-        if current and current.get('GSTRDATE'):
-            records.append(current)
+    content = re.sub(r'&#[xX]?[0-9a-fA-F]+;', '', content)
+    vouchers = re.findall(r'<(?:EXCEPTION)?VOUCHER[^>]*>.*?</(?:EXCEPTION)?VOUCHER>', content, re.DOTALL)
+    sales_vnos = set()
+    
+    if not vouchers:
+        vnos = re.findall(r'<GSTRVCHTYPE>([^<]*)</GSTRVCHTYPE>.*?<GSTRVCHNUMBER>([^<]*)</GSTRVCHNUMBER>', content, re.DOTALL)
+        sales_vnos = set(v.strip() for t, v in vnos if t.strip() in ('Sales', 'Auto Sales', 'Credit Note'))
     else:
-        # Fallback to standard VOUCHER tags just in case
-        for v in root.findall(".//VOUCHER"):
-            records.append({
-                'GSTRDATE': get_text(v, ".//GSTRDATE"),
-                'GSTRVCHPARTICULARS': get_text(v, ".//GSTRVCHPARTICULARS"),
-                'GSTRVCHTYPE': get_text(v, ".//GSTRVCHTYPE"),
-                'GSTRVCHNUMBER': get_text(v, ".//GSTRVCHNUMBER"),
-            })
-            
+        for v in vouchers:
+            typ = re.search(r'<GSTRVCHTYPE>([^<]*)</GSTRVCHTYPE>', v)
+            if not typ: typ = re.search(r'<VOUCHERTYPENAME>([^<]*)</VOUCHERTYPENAME>', v)
+            if typ and typ.group(1).strip() in ('Sales', 'Auto Sales', 'Credit Note'):
+                vno = re.search(r'<GSTRVCHNUMBER>([^<]*)</GSTRVCHNUMBER>', v)
+                if not vno: vno = re.search(r'<VOUCHERNUMBER>([^<]*)</VOUCHERNUMBER>', v)
+                if vno: sales_vnos.add(vno.group(1).strip())
+    
+    if not sales_vnos:
+        print("  ... no Sales/Credit Note vouchers found.")
+        return 0
+
     cur = conn.cursor()
-    cur.execute("DELETE FROM validation_flags WHERE flag_code = 'F-36'")
+    placeholders = ','.join(['?']*len(sales_vnos))
+    rows = cur.execute(f"SELECT id, voucher_number FROM vouchers WHERE voucher_number IN ({placeholders})", list(sales_vnos)).fetchall()
     
-    inserted = 0
-    not_found = 0
+    vid_map = {r[1]: r[0] for r in rows}
+    vids_to_flag = [vid_map[vno] for vno in sales_vnos if vno in vid_map]
     
-    for v in records:
-        vdate_str = (v.get("GSTRDATE") or "").strip()
-        party = (v.get("GSTRVCHPARTICULARS") or "").strip()
-        vtype = (v.get("GSTRVCHTYPE") or "").strip()
-        vno = (v.get("GSTRVCHNUMBER") or "").strip()
+    if not vids_to_flag:
+        print("  ... no matching vouchers found in DB.")
+        return 0
         
-        if not vdate_str:
-            continue
-            
-        vdate = vdate_str
-        try:
-            if len(vdate_str.split('-')[-1]) == 2:
-                vdate = datetime.strptime(vdate_str, '%d-%b-%y').strftime('%Y-%m-%d')
-            else:
-                vdate = datetime.strptime(vdate_str, '%d-%b-%Y').strftime('%Y-%m-%d')
-        except ValueError:
-            pass
-            
-        query = "SELECT id FROM vouchers WHERE voucher_date = ? AND voucher_type = ?"
-        params = [vdate, vtype]
-        
-        if vno:
-            query += " AND voucher_number = ?"
-            params.append(vno)
-        else:
-            query += " AND (voucher_number = '' OR voucher_number IS NULL)"
-            
-        if party:
-            query += " AND party_name = ?"
-            params.append(party)
-            
-        cur.execute(query, params)
-        rows = cur.fetchall()
-        
-        if not rows:
-            # Try without party name if there's a strict ledger/party mismatch
-            q2 = "SELECT id FROM vouchers WHERE voucher_date = ? AND voucher_type = ?"
-            p2 = [vdate, vtype]
-            if vno:
-                q2 += " AND voucher_number = ?"
-                p2.append(vno)
-            else:
-                q2 += " AND (voucher_number = '' OR voucher_number IS NULL)"
-            cur.execute(q2, p2)
-            rows = cur.fetchall()
-            
-        if not rows:
-            not_found += 1
-            # print(f"Not found: {vdate} | {party} | {vtype} | {vno}")
-        else:
-            for r in rows:
-                vid = r[0]
-                cur.execute("""
-                    INSERT INTO validation_flags (voucher_id, voucher_number, flag_code, severity, description)
-                    VALUES (?, ?, 'F-36', 'Error', 'Taxability Type is invalid or not specified (from Tally Exception Report)')
-                """, (vid, vno))
-                inserted += 1
-                
+    cur.execute(f"DELETE FROM validation_flags WHERE flag_code = ?", (flag_code,))
+    
+    insert_data = [(vid, vno, flag_code, 'Error', flag_description) for vno, vid in vid_map.items() if vno in sales_vnos]
+    cur.executemany("INSERT INTO validation_flags (voucher_id, voucher_number, flag_code, severity, description) VALUES (?, ?, ?, ?, ?)", insert_data)
     conn.commit()
-    print(f"Exception Report: Flagged {inserted} F-36 errors (not found: {not_found}). Total parsed records: {len(records)}")
+    print(f"  ... inserted {len(insert_data)} {flag_code} flags.")
+    return len(insert_data)
 
 
 def main():

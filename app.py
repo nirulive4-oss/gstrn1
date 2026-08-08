@@ -41,6 +41,13 @@ DEBUG = os.environ.get("FLASK_DEBUG", "false").strip().lower() in ("1", "true", 
 app = Flask(__name__, static_folder=None)
 CORS(app)
 
+@app.after_request
+def add_no_cache_headers(response):
+    response.headers["Cache-Control"] = "no-cache, no-store, must-revalidate, max-age=0"
+    response.headers["Pragma"] = "no-cache"
+    response.headers["Expires"] = "0"
+    return response
+
 import logging
 class PingFilter(logging.Filter):
     def filter(self, record):
@@ -106,9 +113,11 @@ def company_clause(alias="v"):
     return (None, None)
 
 
-def voucher_filters(alias="v", sales_only=False):
+def voucher_filters(alias="v", sales_only=False, include_uncertain=False):
     """WHERE fragment + params from company / month / branch query args."""
     where = [f"{alias}.is_cancelled = 0", f"{alias}.txn_type IN ('SALES', 'CREDIT_NOTE')"]
+    if not include_uncertain:
+        where.append(f"{alias}.gst_status_uncertain = 0")
     params = []
     csql, cval = company_clause(alias)
     month = request.args.get("month")
@@ -165,18 +174,22 @@ def local_ip():
 # Register helpers
 # ---------------------------------------------------------------------------
 
-def _compute_section_totals(recs):
-    """Sum numeric columns from a list of register row dicts."""
+def _compute_section_totals(recs, is_net=False):
     if not recs:
         return {"quantity": 0.0, "taxable_value": 0.0, "total_amount": 0.0,
                 "cgst": 0.0, "sgst": 0.0, "igst": 0.0, "tcs": 0.0}
+    def val(r, key):
+        v = r[key] or 0.0
+        if is_net and r.get("type") in ("Credit Note", "CREDIT_NOTE"):
+            return -v
+        return v
     return {
-        "quantity":      round(sum(r["quantity"]      for r in recs), 4),
-        "taxable_value": round(sum(r["taxable_value"] for r in recs), 2),
-        "total_amount":  round(sum(r["total_amount"]  for r in recs), 2),
-        "cgst":          round(sum(r["cgst"]          for r in recs), 2),
-        "sgst":          round(sum(r["sgst"]          for r in recs), 2),
-        "igst":          round(sum(r["igst"]          for r in recs), 2),
+        "quantity":      round(sum(val(r, "quantity")      for r in recs), 4),
+        "taxable_value": round(sum(val(r, "taxable_value") for r in recs), 2),
+        "total_amount":  round(sum(val(r, "total_amount")  for r in recs), 2),
+        "cgst":          round(sum(val(r, "cgst")          for r in recs), 2),
+        "sgst":          round(sum(val(r, "sgst")          for r in recs), 2),
+        "igst":          round(sum(val(r, "igst")          for r in recs), 2),
         "tcs":           0.0,
     }
 
@@ -199,13 +212,19 @@ def _partition_register(all_data):
     for rec in all_data["records"]:
         gt  = rec.get("gst_type", "")
         typ = rec.get("type", "")
-        if typ == "Credit Note":
-            if gt == "B2B":
+        if typ in ("Credit Note", "CREDIT_NOTE"):
+            has_tax = ((rec.get("cgst") or 0) + (rec.get("sgst") or 0) + (rec.get("igst") or 0)) > 0
+            if not has_tax:
+                buckets["exempt"].append(rec)
+            elif gt == "B2B":
                 buckets["cdnr"].append(rec)
             elif gt == "B2C_SMALL":
                 buckets["cdnur"].append(rec)
         else:                                          # Sales
-            if gt == "B2B":
+            is_zero_vch = (rec.get("total_amount") or 0) == 0
+            if is_zero_vch:
+                buckets["exempt"].append(rec)
+            elif gt == "B2B":
                 buckets["b2b"].append(rec)
             elif gt == "B2C_LARGE":
                 buckets["b2c_large"].append(rec)
@@ -379,6 +398,7 @@ def periods():
 @app.route("/api/summary")
 def summary():
     where, params = voucher_filters(sales_only=True)
+    u_where, u_params = voucher_filters(sales_only=True, include_uncertain=True)
     conn = get_db()
 
     kpi = conn.execute(
@@ -389,9 +409,9 @@ def summary():
                    SUM(gst_classification='B2C_SMALL') AS b2c_small_count,
                    SUM(gst_classification='EXPORT') AS export_count,
                    SUM(gst_classification='EXEMPT') AS exempt_count,
-                   SUM(gst_status_uncertain) AS uncertain_count,
+                   (SELECT SUM(gst_status_uncertain) FROM vouchers v WHERE {u_where}) AS uncertain_count,
                    SUM(has_conflict) AS conflict_count
-            FROM vouchers v WHERE {where}""", params).fetchone()
+            FROM vouchers v WHERE {where}""", u_params + params).fetchone()
 
     tax = conn.execute(
         f"""SELECT
@@ -467,6 +487,9 @@ def sales_summary():
     net (sales - CN), plus the tax break-up and rate-wise slabs the cards
     drill into."""
     where, params = voucher_filters()
+    where += " AND v.id NOT IN (SELECT voucher_id FROM validation_flags WHERE severity='Error' AND is_resolved=0)"
+    where += " AND v.total_invoice_amount > 0 AND v.gst_classification IN ('B2B', 'B2C_LARGE', 'B2C_SMALL', 'EXPORT', 'EXEMPT')"
+    charge_clause = "(LOWER(TRIM(i.stock_item_name)) NOT IN ('rounded off', 'round off', 'rounded off a/c', 'rounding off') AND LOWER(i.stock_item_name) NOT LIKE '%5s system%')"
     conn = get_db()
 
     # voucher counts + net amount (incl GST) per txn_type
@@ -484,7 +507,7 @@ def sales_summary():
     for r in conn.execute(
             f"""SELECT v.txn_type, COALESCE(SUM(i.amount),0) t
                 FROM invoice_items i JOIN vouchers v ON v.id=i.voucher_id
-                WHERE {where} GROUP BY v.txn_type""", params):
+                WHERE {where} AND {charge_clause} GROUP BY v.txn_type""", params):
         taxable[r["txn_type"]] = r["t"]
 
     # tax per txn_type per head
@@ -518,7 +541,7 @@ def sales_summary():
                        COALESCE(SUM(i.amount*i.igst_rate/100.0),0) igst,
                        0 cess
                 FROM invoice_items i JOIN vouchers v ON v.id=i.voucher_id
-                WHERE {where} GROUP BY v.txn_type, slab""", params):
+                WHERE {where} AND {charge_clause} GROUP BY v.txn_type, slab""", params):
         rate[r["txn_type"]][r["slab"]] = {
             "slab": r["slab"],
             "taxable": round(r["taxable"], 2), "cgst": round(r["cgst"], 2),
@@ -530,12 +553,13 @@ def sales_summary():
     # are never imported, and we hard-limit to the four output heads anyway.
     comp = {"SALES": {}, "CREDIT_NOTE": {}}
     for r in conn.execute(
-            f"""SELECT v.txn_type, t.tax_type, t.tax_rate,
+            f"""SELECT v.txn_type, t.tax_type, 
+                       CASE WHEN t.tax_type IN ('CGST', 'SGST') THEN t.tax_rate * 2 ELSE t.tax_rate END AS slab_rate,
                        COALESCE(SUM(t.amount),0) amt
                 FROM tax_entries t JOIN vouchers v ON v.id=t.voucher_id
                 WHERE {where} AND t.tax_type IN ('CGST','SGST','IGST','CESS')
-                GROUP BY v.txn_type, t.tax_type, t.tax_rate""", params):
-        comp[r["txn_type"]][(r["tax_type"], r["tax_rate"])] = r["amt"]
+                GROUP BY v.txn_type, t.tax_type, slab_rate""", params):
+        comp[r["txn_type"]][(r["tax_type"], r["slab_rate"])] = r["amt"]
     conn.close()
 
     slabs = sorted(set([0, 5, 12, 18, 28])
@@ -715,7 +739,9 @@ def _get_register_data(conn, where, params, classification=None, txn_type=None):
         if items:
             # ── Aggregate all items into one voucher-level row ─────────────
             total_qty     = round(sum(item["quantity"] or 0 for item in items), 4)
-            total_taxable = round(sum(item["amount"]   or 0 for item in items), 2)
+            charge_names  = {"rounded off", "round off", "rounded off a/c", "rounding off"}
+            tax_items     = [it for it in items if (it["stock_item_name"] or "").strip().lower() not in charge_names and "5s system" not in (it["stock_item_name"] or "").lower()]
+            total_taxable = round(sum(it["amount"] or 0 for it in tax_items), 2)
 
             # Description: HSN Description / Product Description across items
             IGNORE_DESCS = {"(unnamed)", "rounded off", "round off", "rounded off a/c", "rounding off"}
@@ -840,11 +866,29 @@ def return_view():
     7 redundant DB scans versus the previous implementation.
     """
     where, params = voucher_filters(sales_only=False)
+    where += " AND v.id NOT IN (SELECT voucher_id FROM validation_flags WHERE severity='Error' AND is_resolved=0)"
+    where += " AND v.total_invoice_amount > 0 AND v.gst_classification IN ('B2B', 'B2C_LARGE', 'B2C_SMALL', 'EXPORT', 'EXEMPT')"
     conn = get_db()
 
     # One DB call covers every voucher matching the current filters.
     all_data = _get_register_data(conn, where, params)
     conn.close()
+
+    # Tally Prime GSTR-1 Return rules:
+    # 1. Credit Notes in Table 9B must be taxable (have GST tax ledgers). Non-tax Credit Notes are marked Uncertain in Tally.
+    # 2. B2C Small vouchers with 0 total invoice amount are excluded from Table 7.
+    valid_recs = []
+    for r in all_data.get("records", []):
+        tax = (r.get("cgst") or 0) + (r.get("sgst") or 0) + (r.get("igst") or 0)
+        if r.get("type") in ("Credit Note", "CREDIT_NOTE") and tax == 0:
+            continue
+        if r.get("gst_type") == "B2C_SMALL" and (r.get("total_amount") or 0) == 0:
+            continue
+        valid_recs.append(r)
+
+    all_data["records"] = valid_recs
+    all_data["count"] = len(valid_recs)
+    all_data["totals"] = _compute_section_totals(valid_recs, is_net=True)
 
     # Partition in Python — zero additional DB queries.
     cats = _partition_register(all_data)

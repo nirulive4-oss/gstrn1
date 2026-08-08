@@ -77,16 +77,13 @@ body{font-family:var(--font-sans);background:#F0F4F8;min-height:100vh}
 
 <div class="top-bar">
   <div class="logo">
-    <span class="logo-badge">GOLD</span>
-    <span class="logo-text"><span style="color:#D4A017;font-weight:700">Tally</span>Prime</span>
-    <span class="logo-sub">· GSTR-1 Launcher</span>
+    <span class="logo-text" style="color: #fff; font-weight: 600; letter-spacing: 0.5px;">Trofeo Launcher</span>
   </div>
   <div class="top-right">
+    <span class="status-dot" id="tallyDot" style="background:#C0392B"></span><span class="status-text" id="tallyStatus">Tally Disconnected</span>
     <span class="status-dot" id="apiDot" style="background:#C0392B"></span><span class="status-text" id="apiStatus">API stopped</span>
     <span class="status-dot" style="background:#D4A017"></span><span class="status-text">Month data</span>
-    <span class="network-badge" id="networkBadge">http://127.0.0.1:5050</span>
-    <button class="copy-btn" onclick="navigator.clipboard.writeText(document.getElementById('networkBadge').textContent)"><i class="ti ti-copy" aria-hidden="true"></i> Copy URL</button>
-    <span style="color:#8AA4CC;font-size:11px;margin-left:4px">Trofeo Solution</span>
+    <span style="font-size:11px; margin-left:16px; padding: 5px 14px; background: linear-gradient(135deg, #1A2E45 0%, #0F172A 100%); border: 1px solid #D4A017; color: #A0B2C6; border-radius: 20px; font-weight: 500; box-shadow: 0 0 12px rgba(212, 160, 23, 0.15); display: flex; align-items: center; gap: 4px;">Powered by <span style="color: #D4A017; font-weight: 700; letter-spacing: 0.5px;">TROFEO SOLUTION</span></span>
   </div>
 </div>
 
@@ -242,6 +239,7 @@ function startPolling() {
 // Add event listener for pywebview ready
 window.addEventListener('pywebviewready', function() {
   startPolling();
+  fetchCompanies(); // Run immediately on load!
 });
 
 // Auto-sync "To date" to end of month based on "From date"
@@ -268,13 +266,32 @@ function fetchCompanies() {
   const url = document.getElementById('tallyUrl').value;
   if(window.pywebview) {
     document.getElementById('companiesBox').innerHTML = '<i>Fetching...</i>';
-    window.pywebview.api.fetch_companies(url).then(comps => {
+    window.pywebview.api.fetch_companies(url).then(res => {
       const box = document.getElementById('companiesBox');
+      const tallyDot = document.getElementById('tallyDot');
+      const tallyStatus = document.getElementById('tallyStatus');
+      
+      const isConnected = res.connected || false;
+      const comps = res.companies || [];
+      
+      if(isConnected) {
+        tallyDot.style.background = '#27AE60';
+        tallyStatus.textContent = 'Tally Connected';
+      } else {
+        tallyDot.style.background = '#C0392B';
+        tallyStatus.textContent = 'Tally Disconnected';
+      }
+      
       box.innerHTML = '';
       if(!comps || comps.length===0) {
-        box.innerHTML = '<span style="color:red">No companies found.</span>';
+        if (isConnected) {
+            box.innerHTML = '<span style="color:red">No companies found. (License verification failed)</span>';
+        } else {
+            box.innerHTML = '<span style="color:red">No companies found. (Connection to Tally failed)</span>';
+        }
         return;
       }
+      
       comps.forEach((c, idx) => {
         box.innerHTML += `<div class="company-item"><input class="company-cb" type="checkbox" checked id="c${idx}" value="${c}"><label class="company-name" for="c${idx}">${c}</label></div>`;
       });

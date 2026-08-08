@@ -64,17 +64,33 @@ class LauncherAPI:
             else:
                 host, port = tally_url, 9000
                 
+            from tally_license import verify_tally_license
+            
+            # Load expected serial from config
+            expected_serial = "745408854"
+            if os.path.exists(CONFIG):
+                with open(CONFIG, 'r') as f:
+                    conf = json.load(f)
+                    expected_serial = conf.get("serial_number", expected_serial)
+                    
+            success, msg = verify_tally_license(host, port, expected_serial)
+            if not success:
+                self._add_log(msg, 'error')
+                # If it's a mismatch, Tally is actually connected!
+                is_connected = "Mismatch" in msg
+                return {"connected": is_connected, "companies": []}
+                
             comps = get_active_companies(host, int(port))
-            return comps
+            return {"connected": True, "companies": comps}
         except Exception as e:
             self._add_log(f'Error fetching companies: {str(e).replace(chr(39), chr(34))}', 'error')
-            return []
+            return {"connected": False, "companies": []}
 
     def fetch_data(self, params):
+        import json
         try:
             self._add_log(f"Received fetch_data call with params type: {type(params).__name__}", "info")
             if isinstance(params, str):
-                import json
                 params = json.loads(params)
                 
             tally_url = params.get('tally_url')
@@ -85,6 +101,29 @@ class LauncherAPI:
             
             if tally_url and not tally_url.startswith('http://') and not tally_url.startswith('https://'):
                 tally_url = 'http://' + tally_url
+                
+            # Perform License Check before fetching data too!
+            if ":" in tally_url.replace("http://", "").replace("https://", ""):
+                host, port = tally_url.replace("http://", "").replace("https://", "").split(":")
+            else:
+                host, port = tally_url.replace("http://", "").replace("https://", ""), 9000
+                
+            from tally_license import verify_tally_license
+            # Default allowed serial numbers
+            expected_serial = ["745408854", "732105108"]
+            
+            if os.path.exists(CONFIG):
+                with open(CONFIG, 'r') as f:
+                    conf = json.load(f)
+                    # If config provides a specific serial, use it (can be string or list)
+                    if "serial_number" in conf:
+                        expected_serial = conf["serial_number"]
+                    
+            success, msg = verify_tally_license(host, port, expected_serial)
+            if not success:
+                self._add_log(msg, 'error')
+                self._set_progress(0, 'Failed', 'License Mismatch')
+                return
                 
             def run():
                 self._add_log('--- Multi-Company Tally API Sync ---', 'info')

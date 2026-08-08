@@ -9,3 +9,15 @@ __pycache__/
 DayBook.xml
 .claude/
 scratch/
+temp_*.xml
+*.xml
+*.csv
+launcher_debug.txt
+curl_command.txt
+patch_*.py
+list_*.py
+test_*.py
+tally_license.py
+tally_push.py
+tally_xml_to_db_restored.py
+root_cause_verification.md
