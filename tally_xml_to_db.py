@@ -43,20 +43,35 @@ for _stream in (sys.stdout, sys.stderr):
 # --------------------------------------------------------------------------
 # Config
 # --------------------------------------------------------------------------
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+if getattr(sys, 'frozen', False):
+    BASE_DIR = sys._MEIPASS
+    EXE_DIR = os.path.dirname(sys.executable)
+else:
+    BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+    EXE_DIR = BASE_DIR
 
 
 def db_path():
     """Resolve DB_FILE from .env (default gstr1.db), relative to this folder."""
     db = "gstr1.db"
-    env = os.path.join(BASE_DIR, ".env")
+    env = os.path.join(EXE_DIR, ".env")
     if os.path.exists(env):
         with open(env, encoding="utf-8") as fh:
             for line in fh:
                 line = line.strip()
                 if line.startswith("DB_FILE="):
                     db = line.split("=", 1)[1].strip()
-    return db if os.path.isabs(db) else os.path.join(BASE_DIR, db)
+    target_db = db if os.path.isabs(db) else os.path.join(EXE_DIR, db)
+    # If target_db does not exist yet in EXE_DIR, copy bundled template DB from BASE_DIR
+    if not os.path.exists(target_db):
+        bundled_db = os.path.join(BASE_DIR, db)
+        if os.path.exists(bundled_db):
+            import shutil
+            try:
+                shutil.copy2(bundled_db, target_db)
+            except Exception:
+                pass
+    return target_db
 
 
 # Branch detection — dynamic, no hardcoding of company structure.

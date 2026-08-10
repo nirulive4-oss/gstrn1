@@ -182,33 +182,33 @@ class LauncherAPI:
             raise outer_e
         
     def start_server(self):
-        if self.server_proc and self.server_proc.poll() is None:
+        if getattr(self, 'server_running', False):
             self._set_progress(100, 'Ready', 'Server already running on port 5050')
-            return # Already running
-            
+            return
+
         self._add_log('Starting Flask API server...', 'info')
-            
-        env = os.environ.copy()
-        env["HOST"] = "0.0.0.0"
-        env["PORT"] = "5050"
         
-        self.server_proc = subprocess.Popen(
-            [sys.executable, APP],
-            env=env,
-            creationflags=subprocess.CREATE_NO_WINDOW if os.name=='nt' else 0
-        )
-        
-        # Wait a bit then check health
+        def run_flask():
+            try:
+                import app
+                app.app.run(host="0.0.0.0", port=5050, threaded=True, debug=False, use_reloader=False)
+            except Exception as e:
+                self._add_log(f'Flask server error: {str(e)}', 'error')
+
+        t = threading.Thread(target=run_flask, daemon=True)
+        t.start()
+
         def check():
-            time.sleep(3)
+            time.sleep(2)
+            self.server_running = True
             self.api_status = {"running": True, "port": 5050}
             self._add_log('Server started on port 5050', 'success')
             self._set_progress(100, 'Ready', 'Server running on port 5050')
-                
+
         threading.Thread(target=check, daemon=True).start()
         
     def recalculate(self):
-        if not (self.server_proc and self.server_proc.poll() is None):
+        if not (self.server_running):
             self._add_log('Server is not running. Fetch data first.', 'error')
             return
             
@@ -227,13 +227,47 @@ class LauncherAPI:
         
     def open_dashboard(self):
         import webbrowser
-        webbrowser.open(f"http://127.0.0.1:5050")
+        webbrowser.open("http://127.0.0.1:5050")
+        
+ICON_PATH = os.path.join(BASE_DIR, "logo.ico")
+
+def set_window_icon():
+    if not (os.name == 'nt' and os.path.exists(ICON_PATH)):
+        return
+    for _ in range(10):
+        time.sleep(0.4)
+        try:
+            import ctypes
+            user32 = ctypes.windll.user32
+            hwnd = user32.FindWindowW(None, "GSTR-1 Launcher - Trofeo Solution")
+            if hwnd:
+                hicon = user32.LoadImageW(0, ICON_PATH, 1, 0, 0, 0x0010)
+                if hicon:
+                    user32.SendMessageW(hwnd, 0x0080, 0, hicon) # WM_SETICON, ICON_SMALL
+                    user32.SendMessageW(hwnd, 0x0080, 1, hicon) # WM_SETICON, ICON_BIG
+                    break
+        except Exception:
+            pass
 
 def main():
+    if os.name == 'nt':
+        try:
+            import ctypes
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID('trofeo.gstr1.launcher.v1')
+        except Exception:
+            pass
+            
     api = LauncherAPI()
     window = webview.create_window('GSTR-1 Launcher - Trofeo Solution', HTML_FILE, js_api=api, width=860, height=640)
     api.window = window
-    webview.start()
+    
+    if os.name == 'nt':
+        threading.Thread(target=set_window_icon, daemon=True).start()
+        
+    try:
+        webview.start(icon=ICON_PATH if os.path.exists(ICON_PATH) else None)
+    except Exception:
+        webview.start()
 
 if __name__ == '__main__':
     main()

@@ -61,6 +61,22 @@ body{font-family:var(--font-sans);background:var(--bg);min-height:100vh;color:#3
 .kpi-value.danger{color:var(--err)}
 .kpi-value.warn{color:var(--warn)}
 .kpi-sub{font-size:10px;color:#aaa;margin-top:5px}
+/* Toast Notification System */
+#toast-container { position: fixed; top: 24px; right: 24px; z-index: 999999; display: flex; flex-direction: column; gap: 10px; pointer-events: none; }
+.toast { pointer-events: auto; min-width: 300px; max-width: 450px; padding: 12px 16px; border-radius: 10px; background: rgba(15, 23, 42, 0.95); backdrop-filter: blur(10px); color: #fff; font-size: 13px; font-weight: 500; display: flex; align-items: center; gap: 10px; box-shadow: 0 10px 25px -5px rgba(0,0,0,0.3), 0 8px 10px -6px rgba(0,0,0,0.2); border: 1px solid rgba(255,255,255,0.15); transform: translateX(120%); opacity: 0; transition: all 0.35s cubic-bezier(0.16, 1, 0.3, 1); }
+.toast.show { transform: translateX(0); opacity: 1; }
+.toast-icon { width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex-shrink: 0; font-size: 13px; font-weight: bold; }
+.toast-success { border-left: 4px solid #10b981; }
+.toast-success .toast-icon { background: rgba(16, 185, 129, 0.25); color: #10b981; }
+.toast-error { border-left: 4px solid #ef4444; }
+.toast-error .toast-icon { background: rgba(239, 68, 68, 0.25); color: #ef4444; }
+.toast-warning { border-left: 4px solid #f59e0b; }
+.toast-warning .toast-icon { background: rgba(245, 158, 11, 0.25); color: #f59e0b; }
+.toast-info { border-left: 4px solid #3b82f6; }
+.toast-info .toast-icon { background: rgba(59, 130, 246, 0.25); color: #3b82f6; }
+.toast-content { flex: 1; line-height: 1.4; }
+.toast-close { background: transparent; border: none; color: #94a3b8; cursor: pointer; padding: 2px 6px; font-size: 14px; border-radius: 4px; }
+.toast-close:hover { color: #fff; }
 /* ---- tax row ---- */
 .tax-row{display:grid;grid-template-columns:repeat(5,1fr);gap:10px;margin-bottom:18px}
 .tax-card{background:#fff;border-radius:8px;padding:12px 14px;box-shadow:0 1px 3px rgba(0,0,0,.06);
@@ -259,7 +275,6 @@ canvas{max-width:100%}
     <span><label>Branch</label><select id="selBranch" onchange="onBranchChange()"></select></span>
     <span><label>Month</label><select id="selMonth" onchange="reloadAll()"></select></span>
     <button class="btn" onclick="reloadAll()">🔄 Refresh</button>
-    <button class="btn" onclick="openExceptionReport()" title="Tally-style Uncertain Transactions — all error buckets for the selected month">⚠ Exception Report</button>
     <button class="btn" onclick="backToLauncher(this)" title="Bring the launcher window to the front">🖥 Launcher</button>
     <span class="status-pill" id="statusPill">Ready</span>
     <span style="font-size:11px; margin-left:8px; padding: 5px 14px; background: linear-gradient(135deg, #1A2E45 0%, #0F172A 100%); border: 1px solid #D4A017; color: #A0B2C6; border-radius: 20px; font-weight: 500; box-shadow: 0 0 12px rgba(212, 160, 23, 0.15); display: flex; align-items: center; gap: 4px;">Powered by <span style="color: #D4A017; font-weight: 700; letter-spacing: 0.5px;">TROFEO SOLUTION</span></span>
@@ -279,7 +294,6 @@ canvas{max-width:100%}
         <span>Period:</span> <b id="hdrPeriod">—</b>
       </p>
     </div>
-    <button class="btn ghost" onclick="showNetworkInfo()" style="align-self:center">Show network URL</button>
     <div class="period-box">
       <div class="p-label">Return</div>
       <div class="p-val">GSTR-1 · Outward supplies</div>
@@ -648,6 +662,30 @@ async function reloadAll(skipLoadDropdowns = false){
   }catch(e){ showError(e.message); setStatus('Offline'); }
 }
 
+/* ---------- Toast Notification System ---------- */
+function showToast(msg, type = 'success', duration = 3500) {
+  let container = document.getElementById('toast-container');
+  if (!container) {
+    container = document.createElement('div');
+    container.id = 'toast-container';
+    document.body.appendChild(container);
+  }
+  const icons = { success: '✓', error: '✕', info: 'ℹ', warning: '⚠' };
+  const toast = document.createElement('div');
+  toast.className = `toast toast-${type}`;
+  toast.innerHTML = `
+    <div class="toast-icon">${icons[type] || 'ℹ'}</div>
+    <div class="toast-content">${msg.replace(/\n/g, '<br>')}</div>
+    <button class="toast-close" onclick="this.parentElement.remove()">✕</button>
+  `;
+  container.appendChild(toast);
+  requestAnimationFrame(() => toast.classList.add('show'));
+  setTimeout(() => {
+    toast.classList.remove('show');
+    setTimeout(() => { if (toast.parentElement) toast.remove(); }, 400);
+  }, duration);
+}
+
 function updateHeader(){
   const mLabel = document.getElementById('selMonth').selectedOptions[0];
   const comp = state.companies ? state.companies.find(x => x.company_id === state.gstin) : null;
@@ -716,9 +754,9 @@ function checkCompanyErrors(comp){
 async function showNetworkInfo(){
   try {
     const j = await api('/api/network-info');
-    alert(`GSTR-1 Return Console is accessible on your local network at:\n\n${j.data.url}\n\nOther computers on the same WiFi can open this URL.`);
+    showToast(`GSTR-1 Return Console is accessible on your local network at:\n\n${j.data.url}\n\nOther computers on the same WiFi can open this URL.`, 'info', 6000);
   } catch(e) {
-    alert(`Network Info: http://${location.host}/`);
+    showToast(`Network Info: http://${location.host}/`, 'info', 6000);
   }
 }
 
@@ -810,7 +848,10 @@ function renderTaxPivotTable(components, totals) {
   });
   
   if (rates.length === 0) {
-    return '<div class="empty">No tax breakup rows found.</div>';
+    return '<table><thead><tr><th>Rate %</th><th>CGST</th><th>SGST/UTGST</th><th>IGST</th><th>CESS</th><th>Total</th></tr></thead><tbody>' +
+           '<tr><td>0%</td><td>₹0</td><td>₹0</td><td>₹0</td><td>₹0</td><td>₹0</td></tr>' +
+           '<tr class="total-row"><td>Total</td><td>₹0</td><td>₹0</td><td>₹0</td><td>₹0</td><td>₹0</td></tr>' +
+           '</tbody></table>';
   }
   
   let h = '<table><thead><tr><th>Rate %</th>';
@@ -1099,10 +1140,10 @@ function renderTallyReturnSummaryTable(data) {
               <td style="text-align:left; padding:9px 10px">Total</td>
               <td style="text-align:center; padding:9px 10px">${totCount}</td>
               <td style="text-align:right; padding:9px 10px">${fmtM(totTaxable)}</td>
-              <td style="text-align:right; padding:9px 10px">${totIgst ? fmtM(totIgst) : ''}</td>
-              <td style="text-align:right; padding:9px 10px">${totCgst ? fmtM(totCgst) : ''}</td>
-              <td style="text-align:right; padding:9px 10px">${totSgst ? fmtM(totSgst) : ''}</td>
-              <td style="text-align:right; padding:9px 10px">${totCess ? fmtM(totCess) : ''}</td>
+              <td style="text-align:right; padding:9px 10px">${fmtM(totIgst)}</td>
+              <td style="text-align:right; padding:9px 10px">${fmtM(totCgst)}</td>
+              <td style="text-align:right; padding:9px 10px">${fmtM(totSgst)}</td>
+              <td style="text-align:right; padding:9px 10px">${fmtM(totCess)}</td>
               <td style="text-align:right; padding:9px 10px">${fmtM(totTax)}</td>
               <td style="text-align:right; padding:9px 10px">${fmtM(totInvoice)}</td>
             </tr>
@@ -1488,9 +1529,9 @@ async function resolveSelected() {
   state.selectedVouchers.clear();
   
   if (hasErrors) {
-    alert('Finished processing, but some vouchers failed to re-sync.');
+    showToast('Finished processing, but some vouchers failed to re-sync.', 'warning');
   } else {
-    alert(`Successfully resolved ${completed} voucher(s).`);
+    showToast(`Successfully resolved ${completed} voucher(s).`, 'success');
   }
   
   loadReturnView();
@@ -1706,7 +1747,7 @@ async function reSyncVoucher(voucherId, btn) {
       const overlay = document.getElementById('errorModalOverlay');
       if (overlay) overlay.remove();
       
-      alert('Voucher re-synced successfully! Validation updated.');
+      showToast('Voucher re-synced successfully! Validation updated.', 'success');
       
       // Reload dashboard data dynamically
       if (typeof reloadAll === 'function') {
@@ -1715,14 +1756,14 @@ async function reSyncVoucher(voucherId, btn) {
         location.reload();
       }
     } else {
-      alert('Sync failed: ' + (data.message || 'Unknown error'));
+      showToast('Sync failed: ' + (data.message || 'Unknown error'), 'error');
       btn.disabled = false;
       btn.innerHTML = origText;
       btn.style.opacity = '1';
     }
   } catch (e) {
     console.error('reSyncVoucher error:', e);
-    alert('Error connecting to server.');
+    showToast('Error connecting to server.', 'error');
     btn.disabled = false;
     btn.innerHTML = origText;
     btn.style.opacity = '1';
@@ -1747,7 +1788,7 @@ async function openVoucherByNumber(invoiceNo, cell) {
       const vid = res.data[0].id;
       toggleVoucher(vid, tr);
     } else {
-      alert(`Voucher "${invoiceNo}" not found.`);
+      showToast(`Voucher "${invoiceNo}" not found.`, 'warning');
     }
   } catch (e) {
     console.error(e);

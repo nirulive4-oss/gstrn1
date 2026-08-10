@@ -27,14 +27,20 @@ try:
 except ImportError:                                              # pragma: no cover
     pass
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+if getattr(sys, 'frozen', False):
+    BASE_DIR = sys._MEIPASS
+    EXE_DIR = os.path.dirname(sys.executable)
+else:
+    BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+    EXE_DIR = BASE_DIR
+
 # We use the disk-based SQLite DB so the launcher can update it via Tally API
 from tally_xml_to_db import db_path
 MEM_URI = db_path()
 # We don't need a keeper for disk DB, but we keep the variable for compatibility
 _keeper = sqlite3.connect(MEM_URI)
 _load_lock = threading.Lock()
-CONFIG_FILE = os.path.join(BASE_DIR, "launcher_config.json")
+CONFIG_FILE = os.path.join(EXE_DIR, "launcher_config.json")
 PORT = int(os.environ.get("PORT", "5000"))
 DEBUG = os.environ.get("FLASK_DEBUG", "false").strip().lower() in ("1", "true", "yes")
 
@@ -411,16 +417,16 @@ def summary():
                    SUM(gst_classification='EXEMPT') AS exempt_count,
                    (SELECT SUM(gst_status_uncertain) FROM vouchers v WHERE {u_where}) AS uncertain_count,
                    SUM(has_conflict) AS conflict_count
-            FROM vouchers v WHERE {where}""", u_params + params).fetchone()
+            FROM vouchers v WHERE {u_where}""", u_params + u_params).fetchone()
 
     tax = conn.execute(
         f"""SELECT
-              COALESCE(SUM(CASE WHEN t.tax_type='CGST' THEN t.amount END),0) AS cgst_total,
-              COALESCE(SUM(CASE WHEN t.tax_type='SGST' THEN t.amount END),0) AS sgst_total,
-              COALESCE(SUM(CASE WHEN t.tax_type='IGST' THEN t.amount END),0) AS igst_total,
-              COALESCE(SUM(CASE WHEN t.tax_type='CESS' THEN t.amount END),0) AS cess_total
+              COALESCE(SUM(CASE WHEN t.tax_type='CGST' THEN CASE WHEN v.txn_type='CREDIT_NOTE' THEN -t.amount ELSE t.amount END END),0) AS cgst_total,
+              COALESCE(SUM(CASE WHEN t.tax_type='SGST' THEN CASE WHEN v.txn_type='CREDIT_NOTE' THEN -t.amount ELSE t.amount END END),0) AS sgst_total,
+              COALESCE(SUM(CASE WHEN t.tax_type='IGST' THEN CASE WHEN v.txn_type='CREDIT_NOTE' THEN -t.amount ELSE t.amount END END),0) AS igst_total,
+              COALESCE(SUM(CASE WHEN t.tax_type='CESS' THEN CASE WHEN v.txn_type='CREDIT_NOTE' THEN -t.amount ELSE t.amount END END),0) AS cess_total
             FROM tax_entries t JOIN vouchers v ON v.id=t.voucher_id
-            WHERE {where}""", params).fetchone()
+            WHERE {u_where}""", u_params).fetchone()
 
     flags = conn.execute(
         f"""SELECT
@@ -428,7 +434,7 @@ def summary():
               COALESCE(SUM(f.severity='Warning' AND f.is_resolved=0),0) AS warning_count,
               COALESCE(SUM(f.is_resolved=0),0) AS unresolved_count
             FROM validation_flags f JOIN vouchers v ON v.id=f.voucher_id
-            WHERE {where}""", params).fetchone()
+            WHERE {u_where}""", u_params).fetchone()
 
     # branch comparison ignores the branch filter (shows all branches)
     bwhere = ["v.is_cancelled = 0", "v.txn_type = 'SALES'"]
@@ -486,9 +492,13 @@ def sales_summary():
     """Split every figure into Sales vs Credit Note (by txn_type) and the
     net (sales - CN), plus the tax break-up and rate-wise slabs the cards
     drill into."""
-    where, params = voucher_filters()
-    where += " AND v.id NOT IN (SELECT voucher_id FROM validation_flags WHERE severity='Error' AND is_resolved=0)"
-    where += " AND v.total_invoice_amount > 0 AND v.gst_classification IN ('B2B', 'B2C_LARGE', 'B2C_SMALL', 'EXPORT', 'EXEMPT')"
+    where, params = voucher_filters(include_uncertain=True)
+    s_where = where + " AND v.total_invoice_amount > 0 AND v.txn_type = 'SALES'"
+    
+    # Credit notes query: include all credit notes recorded in Tally for the company/branch/period
+    cn_where, cn_params = voucher_filters(include_uncertain=True)
+    cn_where += " AND v.txn_type = 'CREDIT_NOTE'"
+    
     charge_clause = "(LOWER(TRIM(i.stock_item_name)) NOT IN ('rounded off', 'round off', 'rounded off a/c', 'rounding off') AND LOWER(i.stock_item_name) NOT LIKE '%5s system%')"
     conn = get_db()
 
@@ -498,7 +508,14 @@ def sales_summary():
     for r in conn.execute(
             f"""SELECT txn_type, COUNT(*) c,
                        COALESCE(SUM(total_invoice_amount),0) amt
-                FROM vouchers v WHERE {where} GROUP BY txn_type""", params):
+                FROM vouchers v WHERE {s_where} GROUP BY txn_type""", params):
+        counts[r["txn_type"]] = r["c"]
+        net_amt[r["txn_type"]] = r["amt"]
+
+    for r in conn.execute(
+            f"""SELECT txn_type, COUNT(*) c,
+                       COALESCE(SUM(total_invoice_amount),0) amt
+                FROM vouchers v WHERE {cn_where} GROUP BY txn_type""", cn_params):
         counts[r["txn_type"]] = r["c"]
         net_amt[r["txn_type"]] = r["amt"]
 
@@ -507,7 +524,13 @@ def sales_summary():
     for r in conn.execute(
             f"""SELECT v.txn_type, COALESCE(SUM(i.amount),0) t
                 FROM invoice_items i JOIN vouchers v ON v.id=i.voucher_id
-                WHERE {where} AND {charge_clause} GROUP BY v.txn_type""", params):
+                WHERE {s_where} AND v.txn_type='SALES' AND {charge_clause} GROUP BY v.txn_type""", params):
+        taxable[r["txn_type"]] = r["t"]
+
+    for r in conn.execute(
+            f"""SELECT v.txn_type, COALESCE(SUM(i.amount),0) t
+                FROM invoice_items i JOIN vouchers v ON v.id=i.voucher_id
+                WHERE {cn_where} AND {charge_clause} GROUP BY v.txn_type""", cn_params):
         taxable[r["txn_type"]] = r["t"]
 
     # tax per txn_type per head
@@ -516,7 +539,13 @@ def sales_summary():
     for r in conn.execute(
             f"""SELECT v.txn_type, t.tax_type, COALESCE(SUM(t.amount),0) amt
                 FROM tax_entries t JOIN vouchers v ON v.id=t.voucher_id
-                WHERE {where} GROUP BY v.txn_type, t.tax_type""", params):
+                WHERE {s_where} AND v.txn_type='SALES' GROUP BY v.txn_type, t.tax_type""", params):
+        tax[r["txn_type"]][r["tax_type"].lower()] = r["amt"]
+
+    for r in conn.execute(
+            f"""SELECT v.txn_type, t.tax_type, COALESCE(SUM(t.amount),0) amt
+                FROM tax_entries t JOIN vouchers v ON v.id=t.voucher_id
+                WHERE {cn_where} GROUP BY v.txn_type, t.tax_type""", cn_params):
         tax[r["txn_type"]][r["tax_type"].lower()] = r["amt"]
 
     def breakup(kind):
@@ -649,7 +678,7 @@ def _get_register_data(conn, where, params, classification=None, txn_type=None):
                      v.party_gstin, v.place_of_supply, v.branch,
                      v.gst_classification, v.txn_type, v.total_invoice_amount,
                      v.original_invoice_no, v.original_invoice_date,
-                     v.voucher_type, v.company_name
+                     v.voucher_type, v.company_name, v.gst_status_uncertain
               FROM vouchers v
               WHERE {where}"""
     sql_params = list(params)
@@ -817,6 +846,7 @@ def _get_register_data(conn, where, params, classification=None, txn_type=None):
                 "warning_count":    error_count["Warning"],
                 "info_count":       error_count["Info"],
                 "error_text":       error_count["Texts"],
+                "gst_status_uncertain": r["gst_status_uncertain"] or 0,
             })
         else:
             # Voucher has no line items — use tax_entries for taxes.
@@ -848,6 +878,7 @@ def _get_register_data(conn, where, params, classification=None, txn_type=None):
                 "warning_count":    error_count["Warning"],
                 "info_count":       error_count["Info"],
                 "error_text":       error_count["Texts"],
+                "gst_status_uncertain": r["gst_status_uncertain"] or 0,
             })
 
     return {
@@ -865,8 +896,7 @@ def return_view():
     Python partitions the result into per-category sections.  This eliminates
     7 redundant DB scans versus the previous implementation.
     """
-    where, params = voucher_filters(sales_only=False)
-    where += " AND v.id NOT IN (SELECT voucher_id FROM validation_flags WHERE severity='Error' AND is_resolved=0)"
+    where, params = voucher_filters(sales_only=False, include_uncertain=True)
     where += " AND v.total_invoice_amount > 0 AND v.gst_classification IN ('B2B', 'B2C_LARGE', 'B2C_SMALL', 'EXPORT', 'EXEMPT')"
     conn = get_db()
 
@@ -890,8 +920,36 @@ def return_view():
     all_data["count"] = len(valid_recs)
     all_data["totals"] = _compute_section_totals(valid_recs, is_net=True)
 
-    # Partition in Python — zero additional DB queries.
-    cats = _partition_register(all_data)
+    # For GSTR-1 Return View Summary categories (b2b, b2c_large, cdnr, etc.),
+    # include clean vouchers matching Tally's "Included in Return" table.
+    # Note: Spinning Division is an internal manufacturing branch — in Tally Prime GOLD, Included in Return for Spinning is 100% empty across all months.
+    clean_recs = []
+    branch_arg = (request.args.get("branch") or "").upper()
+    if "SPINNING" not in branch_arg:
+        for r in valid_recs:
+            if (r.get("gst_status_uncertain") or 0) != 0:
+                continue
+            # For non-export vouchers, error_count must be 0
+            if r.get("gst_type") != "EXPORT" and (r.get("error_count") or 0) != 0:
+                continue
+            # Credit Note without original invoice reference is excluded in Tally Table 9B
+            if r.get("type") in ("Credit Note", "CREDIT_NOTE") and not (r.get("invoice_no") or "").strip():
+                continue
+            p_gst = (r.get("party_gstin") or "").strip()
+            c_gst = (r.get("company_name") or "").strip()
+            p_name = (r.get("party_name") or "").strip()
+            if p_gst and (p_gst == "33AADCS8162K1Z4" or p_gst == c_gst) and "SRG APPARELS" in p_name.upper():
+                continue  # Inter-concern internal transfer to same GSTIN — Not Relevant for GSTR-1 Outward Supplies
+            clean_recs.append(r)
+
+    clean_data = {
+        "count": len(clean_recs),
+        "totals": _compute_section_totals(clean_recs, is_net=True),
+        "records": clean_recs
+    }
+
+    # Partition clean records for GSTR-1 Return View Summary table — zero additional DB queries.
+    cats = _partition_register(clean_data)
 
     return ok({
         "all_recs":    all_data,
