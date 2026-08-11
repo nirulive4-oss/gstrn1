@@ -39,6 +39,9 @@ class LauncherAPI:
         self.progress = None
         self.api_status = {"running": False, "port": 5050}
         
+        # Auto-start Flask API server on launcher start
+        self.start_server()
+        
     def get_updates(self):
         # Return state and clear logs
         updates = {
@@ -226,6 +229,9 @@ class LauncherAPI:
         threading.Thread(target=run, daemon=True).start()
         
     def open_dashboard(self):
+        if not getattr(self, 'server_running', False):
+            self.start_server()
+            time.sleep(1)
         import webbrowser
         webbrowser.open("http://127.0.0.1:5050")
         

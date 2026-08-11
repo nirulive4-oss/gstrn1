@@ -336,7 +336,7 @@ def recreate_schema(conn):
 # Numeric char refs for control chars (0-8, 11, 12, 14-31) are illegal in XML.
 _BAD_REF = re.compile(r"&#(?:0?[0-8]|1[124-9]|2[0-9]|3[01]);")
 _NUM = re.compile(r"-?\d+(?:\.\d+)?")
-_RATE_AT = re.compile(r"@\s*(\d+(?:\.\d+)?)\s*%")
+_RATE_AT = re.compile(r"(?:@\s*)?(\d+(?:\.\d+)?)\s*%", re.IGNORECASE)
 
 
 def scrub(block):
@@ -1704,7 +1704,8 @@ def run_validation(conn, month=None, xml_path=None, voucher_id=None):
             if is_b2b:
                 def _is_charge(it):
                     nm = (it["stock_item_name"] or "").strip().lower()
-                    return (nm in ("ro", "") or
+                    return (nm in ("ro", "", "(unnamed)") or
+                            it["amount"] == 0 or
                             any(w in nm for w in ("round", "discount", "rebate", "write off", "writeoff", "freight", "transport", "packing", "charges")))
                 if any(not (it["hsn_code"] or "").strip() for it in items if not _is_charge(it)):
                     b3_condition = True
@@ -1765,7 +1766,7 @@ def run_validation(conn, month=None, xml_path=None, voucher_id=None):
         elif not xml_authoritative:
             rec_total = abs((cgst or 0) + (sgst or 0) + (igst or 0))
             has_item_rates = any(((it["cgst_rate"] or 0) + (it["sgst_rate"] or 0) + (it["igst_rate"] or 0)) > 0 for it in items)
-            if rec_total > 0 and has_item_rates:
+            if rec_total > 0 or has_item_rates:
                 exp_c = sum(round((it["amount"] or 0) * (it["cgst_rate"] or 0) / 100.0, 2) for it in items)
                 exp_s = sum(round((it["amount"] or 0) * (it["sgst_rate"] or 0) / 100.0, 2) for it in items)
                 exp_i = sum(round((it["amount"] or 0) * (it["igst_rate"] or 0) / 100.0, 2) for it in items)
