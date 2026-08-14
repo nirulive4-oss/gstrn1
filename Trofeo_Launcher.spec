@@ -16,7 +16,9 @@ datas = [
 ]
 
 for xml_file in glob.glob('*.xml'):
-    datas.append((xml_file, '.'))
+    low = xml_file.lower()
+    if not (low.startswith('temp_') or low.startswith('allmaster') or low == 'masters.xml' or low == 'vouchers.xml'):
+        datas.append((xml_file, '.'))
 
 a = Analysis(
     ['launcher.py'],

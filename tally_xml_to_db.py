@@ -117,7 +117,7 @@ def _gstin_valid(g):
 # Verified to reproduce Tally EXACTLY (0 false positives, 0 missed):
 #   October  326/326,  November 205/205  — stable for tolerance 0.1 .. 0.5.
 # When Tally's Uncertain-Transactions XML *is* present it overrides this compute.
-F22_TAX_MISMATCH_TOLERANCE = 0.5
+F22_TAX_MISMATCH_TOLERANCE = 1.0
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS vouchers (
@@ -1279,9 +1279,9 @@ for _code, _rule in RULE_REGISTRY.items():
 def run_validation(conn, month=None, xml_path=None, voucher_id=None):
     cur = conn.cursor()
     if voucher_id:
-        cur.execute("DELETE FROM validation_flags WHERE voucher_id = ? AND flag_code NOT IN ('F-22', 'F-35', 'F-36')", [voucher_id])
+        cur.execute("DELETE FROM validation_flags WHERE voucher_id = ? AND flag_code NOT IN ('F-35', 'F-36')", [voucher_id])
     else:
-        cur.execute("DELETE FROM validation_flags WHERE flag_code NOT IN ('F-22', 'F-35', 'F-36')")
+        cur.execute("DELETE FROM validation_flags WHERE flag_code NOT IN ('F-35', 'F-36')")
 
     where = "WHERE is_cancelled = 0 AND txn_type IN ('SALES', 'CREDIT_NOTE')"
     params = []
@@ -1748,20 +1748,21 @@ def run_validation(conn, month=None, xml_path=None, voucher_id=None):
         if vno in uncertain_f22:
             # XML-sourced: use Tally's exact computed/actual values
             data = uncertain_f22[vno]
-            msg = (
-                f"Tax amount mismatch — Tally computed ₹{data['computed']:.2f} "
-                f"but ₹{data['actual']:.2f} was recorded "
-                f"(Difference: ₹{data['diff']:.2f}). "
-                f"[CGST: {data['cgst_part']} | "
-                f"comp: {data['cgst_computed']:.2f} | "
-                f"act: {data['cgst_actual']:.2f} | "
-                f"diff: {data['cgst_diff']:.2f}] "
-                f"[SGST: {data['sgst_part']} | "
-                f"comp: {data['sgst_computed']:.2f} | "
-                f"act: {data['sgst_actual']:.2f} | "
-                f"diff: {data['sgst_diff']:.2f}]"
-            )
-            flag(vid, vno, "F-22", "Error", msg)
+            if data['diff'] > F22_TAX_MISMATCH_TOLERANCE:
+                msg = (
+                    f"Tax amount mismatch — Tally computed ₹{data['computed']:.2f} "
+                    f"but ₹{data['actual']:.2f} was recorded "
+                    f"(Difference: ₹{data['diff']:.2f}). "
+                    f"[CGST: {data['cgst_part']} | "
+                    f"comp: {data['cgst_computed']:.2f} | "
+                    f"act: {data['cgst_actual']:.2f} | "
+                    f"diff: {data['cgst_diff']:.2f}] "
+                    f"[SGST: {data['sgst_part']} | "
+                    f"comp: {data['sgst_computed']:.2f} | "
+                    f"act: {data['sgst_actual']:.2f} | "
+                    f"diff: {data['sgst_diff']:.2f}]"
+                )
+                flag(vid, vno, "F-22", "Error", msg)
 
         elif not xml_authoritative:
             rec_total = abs((cgst or 0) + (sgst or 0) + (igst or 0))
@@ -1772,7 +1773,7 @@ def run_validation(conn, month=None, xml_path=None, voucher_id=None):
                 exp_i = sum(round((it["amount"] or 0) * (it["igst_rate"] or 0) / 100.0, 2) for it in items)
                 exp_total = exp_c + exp_s + exp_i
                 diff = abs(exp_total - rec_total)
-                if diff > 0.1:
+                if diff > F22_TAX_MISMATCH_TOLERANCE:
                     msg = (
                         f"Tax amount mismatch — Tally computed expected tax ₹{exp_total:.2f} "
                         f"from line items but ₹{rec_total:.2f} was recorded in transaction "

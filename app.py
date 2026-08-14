@@ -417,6 +417,9 @@ def summary():
     inter_concern_clause = "NOT (COALESCE(v.party_gstin,'') = '33AADCS8162K1Z4' AND UPPER(v.party_name) LIKE '%SRG APPARELS%')"
     clean_where = f"{u_where} AND v.gst_status_uncertain = 0 AND (v.gst_classification='EXPORT' OR {err_subquery} = 0) AND {inter_concern_clause}"
     
+    # For top tax cards, include all certain vouchers (even with validation errors)
+    tax_where = f"{u_where} AND v.gst_status_uncertain = 0"
+    
     conn = get_db()
 
     # Total Invoices & Total Value match Tally Voucher Register (all sales vouchers in period)
@@ -448,7 +451,7 @@ def summary():
               COALESCE(SUM(CASE WHEN t.tax_type='IGST' AND t.tax_rate>0 THEN CASE WHEN v.txn_type='CREDIT_NOTE' THEN -t.amount ELSE t.amount END END),0) AS igst_total,
               COALESCE(SUM(CASE WHEN t.tax_type='CESS' AND t.tax_rate>0 THEN CASE WHEN v.txn_type='CREDIT_NOTE' THEN -t.amount ELSE t.amount END END),0) AS cess_total
             FROM tax_entries t JOIN vouchers v ON v.id=t.voucher_id
-            WHERE {clean_where}""", u_params).fetchone())
+            WHERE {tax_where}""", u_params).fetchone())
 
 
     flags = conn.execute(
@@ -522,10 +525,12 @@ def sales_summary():
     inter_concern_clause = "NOT (COALESCE(v.party_gstin,'') = '33AADCS8162K1Z4' AND UPPER(v.party_name) LIKE '%SRG APPARELS%')"
     clean_where = f"{u_where} AND v.gst_status_uncertain = 0 AND (v.gst_classification='EXPORT' OR {err_subquery} = 0) AND {inter_concern_clause}"
 
-    s_where = clean_where + " AND v.total_invoice_amount > 0 AND v.txn_type = 'SALES'"
+    # For sales-summary Net Sales card, include all sales vouchers from Tally Voucher Register
+    s_clean_where = u_where
+    s_where = s_clean_where + " AND v.total_invoice_amount > 0 AND v.txn_type = 'SALES'"
     
     # Credit notes query: allow uncertain and error-flagged credit notes through
-    cn_where = f"{u_where} AND {inter_concern_clause} AND v.txn_type = 'CREDIT_NOTE'"
+    cn_where = f"{u_where} AND v.txn_type = 'CREDIT_NOTE'"
     cn_params = u_params
     
     charge_clause = "(LOWER(TRIM(i.stock_item_name)) NOT IN ('rounded off', 'round off', 'rounded off a/c', 'rounding off') AND LOWER(i.stock_item_name) NOT LIKE '%5s system%')"
@@ -606,7 +611,7 @@ def sales_summary():
                        COALESCE(SUM(CASE WHEN i.gst_applicable=1 THEN i.amount*i.igst_rate/100.0 ELSE 0 END),0) igst,
                        0 cess
                 FROM invoice_items i JOIN vouchers v ON v.id=i.voucher_id
-                WHERE {clean_where} AND v.txn_type='SALES' AND {charge_clause} GROUP BY v.txn_type, slab""", u_params):
+                WHERE {s_clean_where} AND v.txn_type='SALES' AND {charge_clause} GROUP BY v.txn_type, slab""", u_params):
         rate[r["txn_type"]][r["slab"]] = {
             "slab": r["slab"],
             "taxable": round(r["taxable"], 2), "cgst": round(r["cgst"], 2),
@@ -646,7 +651,7 @@ def sales_summary():
                        ) AS slab_rate,
                        COALESCE(SUM(t.amount),0) amt
                 FROM tax_entries t JOIN vouchers v ON v.id=t.voucher_id
-                WHERE {clean_where} AND v.txn_type='SALES' AND t.tax_type IN ('CGST','SGST','IGST','CESS') AND t.tax_rate>0
+                WHERE {s_clean_where} AND v.txn_type='SALES' AND t.tax_type IN ('CGST','SGST','IGST','CESS') AND t.tax_rate>0
                 GROUP BY v.txn_type, t.tax_type, slab_rate""", u_params):
         comp[r["txn_type"]][(r["tax_type"], r["slab_rate"])] = r["amt"]
 
@@ -925,6 +930,7 @@ def _get_register_data(conn, where, params, classification=None, txn_type=None):
                 "info_count":       error_count["Info"],
                 "error_text":       error_count["Texts"],
                 "gst_status_uncertain": r["gst_status_uncertain"] or 0,
+                "has_orig_reference": dict(r).get("has_orig_reference") or 0,
             })
         else:
             # Voucher has no line items — use tax_entries for taxes.
@@ -957,6 +963,7 @@ def _get_register_data(conn, where, params, classification=None, txn_type=None):
                 "info_count":       error_count["Info"],
                 "error_text":       error_count["Texts"],
                 "gst_status_uncertain": r["gst_status_uncertain"] or 0,
+                "has_orig_reference": dict(r).get("has_orig_reference") or 0,
             })
 
     return {
@@ -1006,6 +1013,9 @@ def return_view():
             continue
         # For non-export vouchers, error_count must be 0
         if r.get("gst_type") != "EXPORT" and (r.get("error_count") or 0) != 0:
+            continue
+        # Credit Note original reference check: Tally Prime GSTR-1 excludes Credit Notes with missing original invoice reference from Table 9B!
+        if r.get("type") in ("Credit Note", "CREDIT_NOTE") and (r.get("has_orig_reference") or 0) == 0:
             continue
         p_gst = (r.get("party_gstin") or "").strip()
         c_gst = (r.get("company_name") or "").strip()

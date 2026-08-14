@@ -21,3 +21,4 @@ tally_license.py
 tally_push.py
 tally_xml_to_db_restored.py
 root_cause_verification.md
+build/

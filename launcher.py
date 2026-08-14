@@ -60,6 +60,7 @@ class LauncherAPI:
         
     def fetch_companies(self, tally_url):
         try:
+            tally_url = str(tally_url).strip()
             if tally_url.startswith("http://"):
                 tally_url = tally_url[7:]
             if ":" in tally_url:
@@ -96,7 +97,7 @@ class LauncherAPI:
             if isinstance(params, str):
                 params = json.loads(params)
                 
-            tally_url = params.get('tally_url')
+            tally_url = str(params.get('tally_url', '')).strip()
             companies = params.get('companies', [])
             from_month = params.get('from_month')
             to_month = params.get('to_month')
